@@ -620,8 +620,9 @@
       if (medianRatio0 == null) c1.say("WARN", "ratio before any shift not checked: 0 heats lie inside the series without a shift.");
       else if (medianRatio0 > 1.1) c1.say("FAIL", SCALE + " (median series/panel ratio before any shift " + medianRatio0.toFixed(3) + ", upper limit 1.1).");
       else c1.say("PASS", "median series/panel ratio before any shift " + medianRatio0.toFixed(3) + " (upper limit 1.1).");
-      if (medianRatioCommon != null && medianRatioCommon < 0.9) c1.say("FAIL", SCALE + " (median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + ", lower limit 0.9).");
-      else if (medianRatioCommon != null) c1.say("PASS", "median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + " (lower limit 0.9).");
+      // The shift comes from power edges, not energy, so both limits can be applied after it.
+      if (medianRatioCommon != null && (medianRatioCommon < 0.9 || medianRatioCommon > 1.1)) c1.say("FAIL", SCALE + " (median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + ", range 0.9-1.1).");
+      else if (medianRatioCommon != null) c1.say("PASS", "median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + " (range 0.9-1.1).");
       const off = Math.abs(common) > 3;
       if (!edges.length) c1.say("WARN", "no power on/off edge could be seen (0 edges, on = above 30% of a heat's median kW); common shift left at 0 min.");
       c1.say(off ? "WARN" : "PASS", (off ? "clock offset: " : "") + "common shift " + signed(common) + " min from the median of " + edges.length + " power on/off edge(s), on = above 30% of the heat's median kW (limit +/-3" + (whole !== common ? ", clamped from " + signed(whole) : "") + "; positive means the analyzer is later than the log); per-heat jitter used " +
@@ -664,8 +665,8 @@
       else if (!(panel > 0)) c2.messages.push("NOT RUN: panel-total check not run: last after minus first before is " + n1(panel) + " kWh (must be above 0).");
       else {
         const analyzer = kwhOf(a, b), ratio = analyzer / panel, d = Math.abs(ratio - 1), lost = (() => { let n = 0; for (let i = a; i < b; i++) if (!mask[i]) n++; return n; })();
-        Object.assign(panelTotal, { status: d > 0.12 ? "FAIL" : d > 0.06 ? "WARN" : "PASS", analyzer, panel, ratio, hours: (b - a) / 60 });
-        c2.say(panelTotal.status, "panel-total check: analyzer " + n1(analyzer) + " kWh vs panel " + n1(panel) + " kWh from first start to last tap (" + n2(panelTotal.hours) + " h, no shift), ratio " + ratio.toFixed(3) + " (WARN above 6% from 1, FAIL above 12%)." +
+        Object.assign(panelTotal, { status: d > 0.10 ? "FAIL" : d > 0.06 ? "WARN" : "PASS", analyzer, panel, ratio, hours: (b - a) / 60 });
+        c2.say(panelTotal.status, "panel-total check: analyzer " + n1(analyzer) + " kWh vs panel " + n1(panel) + " kWh from first start to last tap (" + n2(panelTotal.hours) + " h, no shift), ratio " + ratio.toFixed(3) + " (WARN above 6% from 1, FAIL above 10%)." +
           (lost ? " " + lost + " minute(s) in the span have no reading and count as 0 kW." : ""));
       }
     }

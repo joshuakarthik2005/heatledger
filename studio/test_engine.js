@@ -333,7 +333,7 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
     ok(R.medianRatio0 < 0.9 && Math.abs(R.medianRatioCommon - 1) < 0.001 && st(R, 1) === "WARN" && R.verdict === "WARN" && /clock offset/.test(msg(R, 1)) && !/systematic scale/.test(msg(R, 1)), len + "-min heats, offset " + s + " min: " + show(R)); }));
   [30, 35, 45].forEach(len => [0.8, 1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len }));
     ok(R.verdict === "FAIL" && st(R, 1) === "FAIL" && /systematic scale or wiring-point difference/.test(msg(R, 1)), k + "x on " + len + "-min heats fails on scale: " + show(R)); }));
-  ok(/lower limit 0\.9/.test(msg(run(make({ scale: 0.8 })), 1)) && /upper limit 1\.1/.test(msg(run(make({ scale: 1.18 })), 1)), "each limit names itself");
+  ok(/range 0\.9-1\.1/.test(msg(run(make({ scale: 0.8 })), 1)) && /upper limit 1\.1/.test(msg(run(make({ scale: 1.18 })), 1)), "each limit names itself");
   // ---- common shift from power on/off edges: independent of the analyzer's scale ----
   [0.5, 1, 1.18, 1.5].forEach(k => [4, -4].forEach(s => { const R = moved(six(s), make({ len: 30, scale: k }));
     ok(R.commonShift === -s && R.edgeCount >= 10 && Math.abs(R.medianRatioCommon - k) < 0.001, "edges give the shift at " + k + "x, offset " + s + ": " + R.commonShift + " from " + R.edgeCount); }));
@@ -358,14 +358,16 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(P.analyzer > 0 && P.panel > 0 && Math.abs(P.hours - (6 * 45 + 5 * 10) / 60) < 1e-9 && new RegExp("analyzer " + P.analyzer.toFixed(1) + " kWh vs panel " + P.panel.toFixed(1) + " kWh .*\\(5\\.33 h, no shift\\), ratio 1\\.00").test(msg(K, 2)), "totals, span and ratio reported: " + msg(K, 2));
   const gappy = run({ series: f45.series, log: f45.log.split("\n").map((l, i) => { if (i !== 3) return l; const c = l.split(","); c[4] = (+c[4] + 5).toFixed(1); c[5] = (+c[5] + 5).toFixed(1); return c.join(","); }).join("\n") });
   ok(gappy.panelTotal.status === "NOT RUN" && /panel chain has gaps/.test(msg(gappy, 2)) && /inter-heat/.test(msg(gappy, 2)), "gappy chain: not run, window total still applies: " + msg(gappy, 2));
-  // known limit: a moderate over-reading together with a log offset stays below every FAIL line
-  const mild = moved(six(4), make({ len: 45, scale: 1.13 }));
-  ok(mild.verdict === "WARN", "known limit: 1.13x with a 4-min offset only warns: " + mild.verdict);
+  // CHANGED EXPECTATION: 1.13x with a 4-min offset used to only warn; the 1.1 limit after the edge shift now fails it
+  [30, 35, 45].forEach(len => [4, -4].forEach(s => { const mild = moved(six(s), make({ len, scale: 1.13 }));
+    ok(mild.verdict === "FAIL" && st(mild, 1) === "FAIL" && /after the common shift 1\.130, range 0\.9-1\.1/.test(msg(mild, 1)), "1.13x, " + len + "-min heats, offset " + s + " fails: " + show(mild)); }));
   ok(E.withBom("a,b", true) === "\ufeffa,b" && E.withBom("a,b", false) === "a,b" && E.parseHeatLog(E.withBom("heat,wt,start,tap,kwh\n1,500,06:00,07:00,300", true)).rows.length === 1, "byte-order mark helper; a marked CSV still imports");
   // ---- single bad heats warn; 25% or more fail the run ----
   const panelScale = (log, factors) => { let meter = null; return log.split("\n").map((l, i) => { if (!i) return l; const c = l.split(","), d = (c[5] - c[4]) * (factors[i - 1] || 1);
     if (meter == null) meter = +c[4]; c[4] = meter.toFixed(1); meter += d; c[5] = meter.toFixed(1); return c.join(","); }).join("\n"); };
   const badHeats = factors => run({ series: f45.series, log: panelScale(f45.log, factors) });
+  const ten = k => run({ series: f45.series, log: panelScale(f45.log, six(1 / k)) }).panelTotal.status; // panel chain scaled, so the total ratio is k
+  ok(ten(1.05) === "PASS" && ten(1.08) === "WARN" && ten(1.11) === "FAIL" && ten(0.89) === "FAIL" && ten(0.92) === "WARN", "panel total: WARN above 6%, FAIL above 10%");
   const one = badHeats([1, 1, 1.3, 1, 1, 1]), two = badHeats([1, 1.3, 1.3, 1, 1, 1]);
   ok(one.heats[2].status === "FAIL" && one.heats.filter(h => h.status === "FAIL").length === 1 && st(one, 1) === "WARN" && one.verdict === "WARN", "1 of 6 heats FAIL: table FAIL, run WARN: " + show(one));
   ok(two.heats.filter(h => h.status === "FAIL").length === 2 && st(two, 1) === "FAIL" && two.verdict === "FAIL", "2 of 6 heats FAIL: run FAIL: " + show(two));

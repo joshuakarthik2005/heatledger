@@ -87,8 +87,8 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 
 | Check | WARN | FAIL |
 |---|---|---|
-| 1. Series kWh vs panel difference, per heat, after the shift fit (below) | a heat over 6%, or under 25% of heats over 12%; common shift beyond 3 min ("clock offset") | 25% or more of heats over 12%; median ratio before any shift above 1.1, or after the common shift below 0.9 ("systematic scale or wiring-point difference") |
-| 2. Window total, plus panel total: analyzer kWh from first start to last tap vs last after minus first before | panel total off by over 6%; series more than 6% below the panel sum | panel total off by over 12%; inter-heat power above rated kW or the series peak |
+| 1. Series kWh vs panel difference, per heat, after the shift fit (below) | a heat over 6%, or under 25% of heats over 12%; common shift beyond 3 min ("clock offset") | 25% or more of heats over 12%; median ratio before any shift above 1.1, or after the common shift outside 0.9-1.1 ("systematic scale or wiring-point difference") |
+| 2. Window total, plus panel total: analyzer kWh from first start to last tap vs last after minus first before | panel total off by over 6%; series more than 6% below the panel sum | panel total off by over 10%; inter-heat power above rated kW or the series peak |
 | 3. L1+L2+L3 vs total, within 1% | any reading | over 5% of readings |
 | 4. kVA >= kW, PF 0 to 1, kVA x PF vs kW within 3% | any reading | over 5% of readings |
 | 5. Peak <= rated x 1.05; voltage within 10% of nominal | any voltage reading outside | peak above limit, or over 5% of voltage readings |
@@ -97,15 +97,25 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 | 8. Panel chain continuous, kWh = after - before, charge vs capacity | gap over 1 kWh, mismatch, charge over 105% | chain runs backwards, difference of 0 or less, charge over 120% |
 | 9. Minutes under 5% of rated vs gaps between heats | power never drops in the gaps | none |
 
-**Common shift in check 1.** One shift d (whole minutes, start and tap together) is taken for the whole run from power on/off edges. For each heat, "on" means above 30% of that heat's own median kW over the logged window; the first and last such minute are compared with the logged start and tap, searching up to 10 minutes either side but not past the middle of the gap to the next logged heat. d is the median of those offsets, clamped to -5..+5 (positive means the analyzer is later than the log). Because it does not use energy, it does not depend on the analyzer's scale. Each heat may then differ from d by at most 2 minutes. The 1.1 upper limit is applied to the median ratio before any shift and the 0.9 lower limit after the common shift. A heat over 12% shows FAIL; the run fails on heats only when 25% or more of compared heats do.
+**Common shift in check 1.** One shift d (whole minutes, start and tap together) is taken for the whole run from power on/off edges. For each heat, "on" means above 30% of that heat's own median kW over the logged window; the first and last such minute are compared with the logged start and tap, searching up to 10 minutes either side but not past the middle of the gap to the next logged heat. d is the median of those offsets, clamped to -5..+5 (positive means the analyzer is later than the log). Because it does not use energy, it does not depend on the analyzer's scale. Each heat may then differ from d by at most 2 minutes. The 1.1 upper limit is applied to the median ratio before any shift, and the 0.9-1.1 range again after the common shift. A heat over 12% shows FAIL; the run fails on heats only when 25% or more of compared heats do.
 
 **Panel total in check 2.** When the panel chain is unbroken (each before equals the previous after within 1 kWh), analyzer kWh from the first logged start to the last tap, with no shift, is compared with last after minus first before. Otherwise it is reported as not run and only the window total applies.
-
-Limits, seen on synthetic data. A moderate over-reading (about 1.13x) with a 4-minute log offset only warns. Random per-heat timing errors up to 4 minutes are often not flagged. Edges cannot be seen between back-to-back heats, or when the log offset exceeds half the gap between heats; the shift is then left at 0 with a warning. Heats logged with a long holding period below the 30% threshold give a biased off edge. On very short runs a clock offset moves enough energy across the two ends to affect the panel total.
 
 Check 7 judges coverage on the shifted window. Checks 2, 8 and 9 use the logged times, so a heat at the very edge of a series can still be left out of check 2 with a WARN.
 
 A check that cannot run (missing column or input) reports WARN. A FAIL verdict disables "Issue receipts" until you tick "I understand, proceed"; the receipts then carry `"status":"UNVERIFIED"` inside the hashed payload, and the verifier shows it. "Download checks report" saves a plain-text copy. A PASS means the two sources agree with each other, not that either meter is calibrated. The thresholds are working choices, not a standard.
+
+## Limits of the checks
+
+The checks flag inconsistency between a meter series and a heat log. **They do not prove that the data is genuine.**
+
+- They cannot detect a consistently wrong CT ratio that the panel meter shares: if both sources are wrong by the same factor, they agree and the checks pass.
+- Back-to-back heats show no power on/off edges, so no common shift can be taken (it is left at 0, with a warning).
+- A heat-log offset larger than half the gap between heats loses the edges.
+- Long holding below 30% of a heat's median kW skews the switch-off edge.
+- Random per-heat timing errors up to 4 minutes are often not flagged.
+- On very short runs a clock offset moves enough energy across the two ends to affect the panel total.
+- The thresholds are working choices tried on synthetic data only, not a standard.
 
 ## Uncertainty
 
