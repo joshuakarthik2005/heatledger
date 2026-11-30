@@ -37,11 +37,20 @@
 </section>
 <section id="t4">
  <div class="seg" id="modes"><button class="on" data-m="mLog">Heat log CSV</button><button data-m="mSer">1-minute meter series CSV</button></div>
+ <div class="card" id="setCard"><h2>Receipt settings</h2><p class="mut">Used by both modes. The factor, its label and the four uncertainty inputs are written inside each receipt's hashed payload, so changing any of them changes the hash.</p>
+  <div class="row" style="align-items:end"><div><label>Emission factor</label><select id="efSel"><option value="cea">0.710 tCO₂/MWh · CEA FY2024-25 (provisional)</option><option value="custom">Custom factor</option></select></div>
+   <div id="efValBox" style="display:none"><label>Custom factor tCO₂/MWh</label><input id="efVal" type="number" step="0.001" min="0"></div>
+   <div id="efSrcBox" style="display:none"><label>Source label (required)</label><input id="efSrc" placeholder="who published it, which year or version"></div></div>
+  <div class="row" style="align-items:end"><div><label>Meter accuracy class %</label><input id="uMeter" type="number" step="0.1" min="0" value="1.0"></div>
+   <div><label>CT or probe accuracy %</label><input id="uCt" type="number" step="0.1" min="0" value="1.0"></div>
+   <div><label>Logging and boundary error, minutes</label><input id="uBnd" type="number" step="0.5" min="0" value="2"></div>
+   <div><label>Charge-weight error, kg</label><input id="uKg" type="number" step="0.5" min="0" value="5"></div></div>
+  <p class="note">The four pre-filled values are typical starting points, not facts about your plant: check your instrument datasheet (and how you weigh and log) and replace them.</p></div>
  <div id="mLog">
  <div class="card"><h2>Your heat log</h2><p class="mut">Columns: <span class="hash">heat, grade, weight_kg, start, tap, kwh, remarks</span>. Common header variants are recognised (for example "Heat No.", "Wt (kg)", "Tap time", "kWh (meter)", "Notes"); if a required column is not recognised you will be asked to map it. Grade and remarks are optional. If kwh is blank, <span class="hash">meter_after − meter_before</span> is used. Comma, semicolon and tab-separated text (including cells pasted from a spreadsheet) all work; weights are kilograms unless the header says tonnes. Times are HH:MM: a tap earlier than the start, or a start earlier than the previous heat's start, is read as crossing midnight. Remarks containing "hold" or "long" flag a heat. Parsed in your browser only.</p>
  <input type="file" id="file" accept=".csv,text/csv"> <p></p><textarea id="csv" rows="7" placeholder="heat,grade,weight_kg,start,tap,kwh,remarks&#10;1,SG,480,06:00,07:30,310,"></textarea>
  <div id="mapBox"></div>
- <div class="row" style="align-items:end"><div><label>Emission factor tCO₂/MWh</label><input id="ef" type="number" step="0.001" value="0.710"></div><div><label>Base tariff ₹/kWh</label><input id="tar" type="number" step="0.1" value="7"></div>
+ <div class="row" style="align-items:end"><div><label>Base tariff ₹/kWh</label><input id="tar" type="number" step="0.1" value="7"></div>
  <div><button class="act" id="calc">Compute receipts</button> <button class="act alt" id="sample">Load synthetic sample</button></div></div></div>
  <div class="card" id="outCard" style="display:none"><h2>Results</h2><div id="lWarn"></div><div class="row" id="sumTiles"></div><div class="tw" id="tbl"></div><div id="flagBox"></div>
   <p style="margin-top:10px"><button class="act" id="dl">Download receipts CSV</button></p><p class="note" id="yNote"></p></div>
@@ -52,7 +61,6 @@
  <div class="row" style="align-items:end"><div><label>Furnace nameplate kW</label><input id="np" type="number" value="550"></div>
   <div><label>Melt threshold kW (auto: 100 below 1000 kW nameplate, else 200)</label><input id="mt" type="number" value="100"></div>
   <div><label>Holding-power estimate kW</label><input id="he" type="number" value="100"></div>
-  <div><label>Emission factor tCO₂/MWh</label><input id="ef2" type="number" step="0.001" value="0.710"></div>
   <div><label>Furnace capacity t (for data checks)</label><input id="cap" type="number" step="0.01" min="0" placeholder="e.g. 0.5"></div>
   <div><label>Nominal voltage V (for data checks)</label><input id="vnom" type="number" value="415"></div></div>
  <p style="margin-top:10px"><button class="act" id="detect">Detect heats</button> <button class="act alt" id="sSample">Load synthetic sample series (generated, not real)</button></p>

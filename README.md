@@ -18,7 +18,7 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `heatledger_results.json` | Every number quoted in the statement and deck |
 | `make_replay.py`, `live_heat_H01.json` | Render the replay clip from the simulated heat |
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
-| `design/` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view |
+| `design/` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains) |
 
 ## Architecture
 
@@ -87,7 +87,7 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 
 | Check | WARN | FAIL |
 |---|---|---|
-| 1. Series kWh over [start, tap) vs panel difference, per heat | over 6%, or median ratio outside 0.9-1.1 ("scale or clock problem") | over 12% |
+| 1. Series kWh vs panel difference, per heat, at the best-fit shift (below) | over 6%; median shift beyond 3 min ("clock offset between heat log and analyzer"); median ratio with no shift above 1.1 | over 12%, or median ratio after the shift outside 0.9-1.1 ("scale or clock problem") |
 | 2. Whole-run kWh minus sum of panel differences, as average kW between heats | series more than 6% below the panel sum | above rated kW or the series peak |
 | 3. L1+L2+L3 vs total, within 1% | any reading | over 5% of readings |
 | 4. kVA >= kW, PF 0 to 1, kVA x PF vs kW within 3% | any reading | over 5% of readings |
@@ -97,7 +97,26 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 | 8. Panel chain continuous, kWh = after - before, charge vs capacity | gap over 1 kWh, mismatch, charge over 105% | chain runs backwards, difference of 0 or less, charge over 120% |
 | 9. Minutes under 5% of rated vs gaps between heats | power never drops in the gaps | none |
 
+**Boundary tolerance in check 1.** Heat-log times are rounded and clocks drift, so each heat is integrated over [start+d, tap+d) for every whole d from -5 to +5 minutes, and judged on the d with the smallest difference. The table shows d (positive means the analyzer is later than the log). The cost of this tolerance: when idle minutes surround a heat, a large shift can drop up to 5 minutes of melting out of the window and hide an analyzer that reads high. On 40-minute synthetic heats, readings up to about 1.2x still pass every heat. A timing error cannot make the unshifted window read high, so a median unshifted ratio above 1.1 is reported as WARN. A WARN does not block receipts.
+
 A check that cannot run (missing column or input) reports WARN. A FAIL verdict disables "Issue receipts" until you tick "I understand, proceed"; the receipts then carry `"status":"UNVERIFIED"` inside the hashed payload, and the verifier shows it. "Download checks report" saves a plain-text copy. A PASS means the two sources agree with each other, not that either meter is calibrated. The thresholds are working choices, not a standard.
+
+## Uncertainty
+
+Every receipt in the "Your data" tab, and the pilot report, shows kWh ± x, kWh/t ± y and kgCO2e/t ± z. You enter the four inputs. The pre-filled values (1.0%, 1.0%, 2 minutes, 5 kg) are typical starting points, not facts about your plant: take them from your instrument datasheets and your own weighing and logging practice.
+
+| Term | In plain words | Applies to |
+|---|---|---|
+| Meter accuracy class (%) | How far the energy meter or analyzer may be off | kWh |
+| CT or probe accuracy (%) | How far the current transformers or clamp probes may be off | kWh |
+| Logging and boundary error (minutes) | How unsure you are about when the heat started and ended. Converted to energy as minutes x the average of the kW at the start and at the end of the heat | kWh |
+| Charge-weight error (kg) | How far the recorded metal weight may be off | kWh/t and kgCO2e/t |
+
+The terms are combined in quadrature (square root of the sum of squares), which assumes they are independent. kgCO2e/t carries the same relative uncertainty as kWh/t. A heat log has no power readings, so the heat's average kW (kWh / duration) stands in for the kW at its ends.
+
+**Limits.** The ± figure does not cover systematic error, such as a wrong CT ratio, a probe fitted backwards or on the wrong phase, a wrong meter multiplier, or a scale that always reads high. It does not include any uncertainty in the emission factor. The values are used as entered: no coverage factor or confidence level is claimed, and this is not an accredited uncertainty budget.
+
+**Emission factor.** Choose 0.710 tCO2/MWh (CEA FY2024-25 v21 grid factor, provisional) or a custom factor, which needs a source label from you. The factor, its label and the four inputs are written inside each receipt's hashed payload, so changing any of them changes the hash; the verifier shows them. Tab 1's synthetic demo receipts keep the original payload, to stay identical to the Python reference.
 
 ## Field evidence (foundry-reported, anonymised, unaudited)
 

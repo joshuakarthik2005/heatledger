@@ -219,7 +219,10 @@
   const ZERO = "0".repeat(64);
   function payload(h, prev) {
     return '{"id":"' + h.id + '","start":' + h.start + ',"end":' + h.end + ',"tonnes":' + pyFloat(h.tonnes) +
-      ',"kw":[' + h.kw.map(pyFloat).join(",") + ']' + (h.status ? ',"status":' + JSON.stringify(String(h.status)) : "") + ',"prev":"' + prev + '"}';
+      ',"kw":[' + h.kw.map(pyFloat).join(",") + ']' + (h.status ? ',"status":' + JSON.stringify(String(h.status)) : "") +
+      (h.ef != null ? ',"ef":' + JSON.stringify(Number(h.ef)) + ',"ef_label":' + JSON.stringify(String(h.ef_label)) : "") +
+      (h.unc ? ',"unc":' + JSON.stringify({ meter_pct: Number(h.unc.meter_pct), ct_pct: Number(h.unc.ct_pct), boundary_min: Number(h.unc.boundary_min), weight_kg: Number(h.unc.weight_kg) }) : "") +
+      ',"prev":"' + prev + '"}';
   }
   function buildChain(heats) { // heats: [{id,start,end,tonnes,kw:[...1-dp readings]}]
     let prev = ZERO; return heats.map(h => { const pl = payload(h, prev), hash = sha256(pl); prev = hash; return { payload: pl, hash }; });
@@ -238,7 +241,7 @@
     const out = chain.slice(0, from); let prev = from ? chain[from - 1].hash : ZERO;
     for (let n = from; n < chain.length; n++) {
       const d = JSON.parse(chain[n].payload); d.prev = prev; if (n === from) edit(d);
-      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status }, prev);
+      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status, ef: d.ef, ef_label: d.ef_label, unc: d.unc }, prev);
       prev = sha256(pl); out.push({ payload: pl, hash: prev });
     }
     return out;
@@ -247,6 +250,23 @@
     const kwh = h.kw.reduce((a, b) => a + b, 0) / 60.0, hash = sha256(payload(h, prevHash));
     return { kwh: rnd(kwh, 1), kwh_per_t: rnd(kwh / h.tonnes, 1), kgco2e_per_t: rnd(kwh / h.tonnes * cfg.ef, 1),
       rs_per_t: cost == null ? null : Math.round(cost / h.tonnes), hash: hash.slice(0, 12), prev_hash: prevHash.slice(0, 12), full: hash };
+  }
+
+  // ---- receipt settings and uncertainty ----
+  const CEA_EF = { ef: 0.710, label: "CEA FY2024-25 v21 grid factor (provisional)" };
+  const UNC_FIELDS = [["meter_pct", "meter accuracy class %"], ["ct_pct", "CT or probe accuracy %"], ["boundary_min", "logging and boundary error (minutes)"], ["weight_kg", "charge-weight error (kg)"]];
+  function checkSettings(s) { // -> "" when usable, else what the user has to fix
+    if (!(isFinite(s.ef) && s.ef > 0)) return "Enter a custom emission factor above 0 tCO2/MWh.";
+    if (!String(s.efLabel || "").trim()) return "Enter a source label for the custom emission factor.";
+    const bad = UNC_FIELDS.filter(([k]) => { const v = s.unc[k]; return !(typeof v === "number" && isFinite(v) && v >= 0); });
+    return bad.length ? "Enter 0 or a positive number for: " + bad.map(b => b[1]).join(", ") + "." : "";
+  }
+  // Terms are treated as independent and combined in quadrature, using the inputs exactly as entered (no coverage factor).
+  function uncertainty(h, unc, ef) { // h: {kwh, tonnes, startKw, endKw}
+    const boundaryKwh = unc.boundary_min * (h.startKw + h.endKw) / 2 / 60;
+    const rel = Math.hypot(unc.meter_pct / 100, unc.ct_pct / 100, boundaryKwh / h.kwh), relT = Math.hypot(rel, unc.weight_kg / (h.tonnes * 1000));
+    const perT = h.kwh / h.tonnes;
+    return { boundaryKwh, rel, relT, kwh: h.kwh * rel, kwh_per_t: perT * relT, kgco2e_per_t: perT * ef * relT };
   }
 
   // ---- chain export / verify helpers (format: JSON array of {payload, hash}) ----
@@ -270,6 +290,7 @@
       if (sha256(c.payload) !== String(c.hash).toLowerCase()) reasons.push("payload does not match its hash");
       let kwh = null; if (d && Array.isArray(d.kw)) kwh = d.kw.reduce((a, b) => a + b, 0) / 60.0;
       heats.push({ n: n + 1, id: d && d.id != null ? String(d.id) : "?", start: d && d.start, end: d && d.end, tonnes: d && d.tonnes, kwh, status: d && d.status ? String(d.status) : null,
+        ef: d && d.ef != null ? d.ef : null, efLabel: d && d.ef_label != null ? String(d.ef_label) : null, unc: d && d.unc && typeof d.unc === "object" ? d.unc : null,
         ok: !reasons.length, reason: reasons.join("; "), hash: c.hash }); prev = String(c.hash).toLowerCase();
     });
     const lc = chain.map(c => ({ payload: c.payload, hash: String(c.hash).toLowerCase() }));
@@ -518,10 +539,12 @@
       logRows.forEach((r, i) => { if (used.has(i)) return; const ov = Math.min(d.end, r.tap + off) - Math.max(d.start, r.start + off); if (ov > bo) { bo = ov; best = i; } });
       if (best >= 0) used.add(best); return best; });
   }
-  function seriesReceipts(p, heats, ef) { // heats: [{id,start,end,s,e,tonnes}] -> {chain, rows}
-    const hs = heats.map(h => ({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) }));
+  function seriesReceipts(p, heats, ef, meta) { // heats: [{id,start,end,s,e,tonnes}] -> {chain, rows}; meta {efLabel, unc} is hashed into every payload
+    const hs = heats.map(h => Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) },
+      meta ? { ef, ef_label: meta.efLabel, unc: meta.unc } : null));
     const chain = buildChain(hs); let prev = ZERO;
-    const rows = hs.map((h, n) => { const r = receiptFromReadings(h, prev, { ef }, null); prev = chain[n].hash; return Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes }, r); });
+    const rows = hs.map((h, n) => { const r = receiptFromReadings(h, prev, { ef }, null); prev = chain[n].hash; return Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes }, r,
+      meta ? { unc: uncertainty({ kwh: h.kw.reduce((a, b) => a + b, 0) / 60, tonnes: h.tonnes, startKw: h.kw[0], endKw: h.kw[h.kw.length - 1] }, meta.unc, ef) } : null); });
     return { chain, rows };
   }
   function compareLog(rows, logRows, matchIdx) { // meter kWh vs log kWh per heat
@@ -544,11 +567,21 @@
     const clk = m => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
     const haveRated = rated > 0;
     // 1. per-heat reconciliation
-    const c1 = check(1, "Per-heat reconciliation (series kWh vs panel kWh)"), heats = [], ratios = [];
+    const c1 = check(1, "Per-heat reconciliation (series kWh vs panel kWh)"), heats = [], ratios = [], ratios0 = [], shifts = [];
+    // Log clocks and tap boundaries are loose, so each heat is tried at every whole-minute shift from -5 to +5 (start and tap together)
+    // and judged on the closest. The order 0, -1, +1, ... makes a tie keep the smallest shift. A shift may not add minutes with no reading.
+    const SHIFTS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
+    const unread = (a, b) => { let n = 0; for (let i = a; i < b; i++) if (!mask[i]) n++; return n; };
     rows.forEach(r => { const w = win(r), panel = r.meterBefore != null && r.meterAfter != null ? r.meterAfter - r.meterBefore : null;
-      const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: inside(w) ? kwhOf(w.a, w.b) : null, panel, diffPct: null, status: "NOT CHECKED" };
-      if (h.series != null && panel > 0) { h.diffPct = 100 * (h.series - panel) / panel; ratios.push(h.series / panel);
-        const a = Math.abs(h.diffPct); h.status = a > 12 ? "FAIL" : a > 6 ? "WARN" : "PASS"; }
+      const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: inside(w) ? kwhOf(w.a, w.b) : null, panel, shift: null, diffPct: null, status: "NOT CHECKED" };
+      if (panel > 0) {
+        const holes0 = inside(w) ? unread(w.a, w.b) : 0; let best = null;
+        SHIFTS.forEach(d => { const v = { a: w.a + d, b: w.b + d }; if (!inside(v) || unread(v.a, v.b) > holes0) return;
+          const e = kwhOf(v.a, v.b), gap = Math.abs(e - panel); if (!best || gap < best.gap - 1e-9) best = { d, e, gap }; });
+        if (best) { if (h.series != null) ratios0.push(h.series / panel);
+          h.series = best.e; h.shift = best.d; shifts.push(best.d); h.diffPct = 100 * (best.e - panel) / panel; ratios.push(best.e / panel);
+          const a = Math.abs(h.diffPct); h.status = a > 12 ? "FAIL" : a > 6 ? "WARN" : "PASS"; }
+      }
       heats.push(h); });
     const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null;
     const worst = heats.filter(h => h.diffPct != null).sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
@@ -558,8 +591,14 @@
       if (count("WARN")) c1.say("WARN", count("WARN") + " heat(s) differ by more than 6% and up to 12%.");
       if (count("PASS")) c1.say("PASS", count("PASS") + " of " + ratios.length + " compared heat(s) are within 6%.");
       if (count("NOT CHECKED")) c1.say("WARN", count("NOT CHECKED") + " heat(s) not compared (threshold: 0).");
-      if (medianRatio < 0.9 || medianRatio > 1.1) c1.say("WARN", "scale or clock problem: median series/panel ratio " + medianRatio.toFixed(3) + " is outside 0.9-1.1.");
-      else c1.say("PASS", "median series/panel ratio " + medianRatio.toFixed(3) + " (range 0.9-1.1).");
+      if (medianRatio < 0.9 || medianRatio > 1.1) c1.say("FAIL", "scale or clock problem: median series/panel ratio " + medianRatio.toFixed(3) + " after the best-fit shift is outside 0.9-1.1.");
+      else c1.say("PASS", "median series/panel ratio " + medianRatio.toFixed(3) + " after the best-fit shift (range 0.9-1.1).");
+      const ms = median(shifts), off = Math.abs(ms) > 3;
+      c1.say(off ? "WARN" : "PASS", (off ? "clock offset between heat log and analyzer: " : "") + "median best-fit shift " + (ms > 0 ? "+" : "") + ms + " min (limit +/-3, searched -5 to +5; positive means the analyzer is later than the log)." +
+        (ratios0.length ? " Median ratio with no shift: " + median(ratios0).toFixed(3) + "." : ""));
+      // A timing error moves a window off the melt, so it can only lower the unshifted ratio. A high one is not explained by clocks,
+      // even when a large shift into idle minutes makes the best fit look good.
+      if (ratios0.length && median(ratios0) > 1.1) c1.say("WARN", "analyzer reads high: median series/panel ratio with no shift is " + median(ratios0).toFixed(3) + " (limit 1.1), which a clock offset cannot explain. The best-fit shift may be hiding a scale error.");
     }
     // 2. window total
     const c2 = check(2, "Window total (whole run vs sum of panel differences)");
@@ -668,8 +707,8 @@
     const out = ["HeatLedger data checks" + (date ? " - " + date : ""), "Overall verdict: " + R.verdict,
       "Inputs: rated " + R.inputs.rated + " kW, capacity " + R.inputs.capacity + " t, nominal voltage " + R.inputs.vnom + " V, heat-log day offset " + R.inputs.dayOffset, ""];
     R.checks.forEach(c => { out.push("[" + c.status + "] " + c.n + ". " + c.title); c.messages.forEach(m => out.push("    " + m)); });
-    out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("diff %", 9) + "result");
-    R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(f(h.diffPct, 1), 9) + h.status));
+    out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("shift min", 11) + pad("diff %", 9) + "result");
+    R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(h.shift == null ? "-" : (h.shift > 0 ? "+" : "") + h.shift, 11) + pad(f(h.diffPct, 1), 9) + h.status));
     out.push("Median series/panel ratio: " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
     return out.join("\n") + "\n";
   }
@@ -678,6 +717,7 @@
   function reportHtml(d) {
     const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
     const f0 = x => Math.round(x), f1 = x => Number(x).toFixed(1), clock = m => { m = Math.round(m); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + (m >= 1440 ? " +" + Math.floor(m / 1440) + "d" : ""); };
+    const pm = (v, u) => u == null ? v : v + " ± " + u.toFixed(1), U = d.unc;
     const S = d.stats, ef = d.ef, tile = (v, l) => '<div class="t"><b>' + v + "</b><span>" + l + "</span></div>";
     let h = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HeatLedger pilot report ' + esc(d.date) + "</title><style>" +
       "@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:11pt/1.4 system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#111;background:#fff;margin:0;padding:18px;max-width:190mm}" +
@@ -694,8 +734,12 @@
       tile(f0(S.all.kwh_t) + " kWh/t", "weighted average (range " + f0(S.min) + "–" + f0(S.max) + ")") + tile(f0(S.all.kwh_t * ef) + " kgCO₂e/t", "at " + esc(ef) + " tCO₂/MWh") + "</div>" +
       '<div class="m" style="margin-top:6px">Emission factor: ' + esc(ef) + " tCO₂/MWh. Source: " + esc(d.efSource) + ". Energy is as recorded in the data source; no meter was audited.</div>" +
       "<h2>Per-heat receipts</h2><table><tr><th>Heat</th>" + (d.hasGrade ? "<th>Grade</th>" : "") + "<th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th>" + (d.hasRemarks ? "<th>Remarks</th>" : "") + "<th>Hash (first 12)</th></tr>" +
-      d.rows.map(r => "<tr><td>" + esc(r.heat) + "</td>" + (d.hasGrade ? "<td>" + esc(r.grade) + "</td>" : "") + "<td>" + clock(r.start) + "–" + clock(r.tap) + "</td><td>" + r.tonnes.toFixed(3) + "</td><td>" + f0(r.kwh) + "</td><td>" + f0(r.perT) + "</td><td>" + f0(r.perT * ef) + "</td>" +
+      d.rows.map(r => "<tr><td>" + esc(r.heat) + "</td>" + (d.hasGrade ? "<td>" + esc(r.grade) + "</td>" : "") + "<td>" + clock(r.start) + "–" + clock(r.tap) + "</td><td>" + r.tonnes.toFixed(3) + "</td><td>" + pm(f0(r.kwh), r.unc && r.unc.kwh) + "</td><td>" + pm(f0(r.perT), r.unc && r.unc.kwh_per_t) + "</td><td>" + pm(f0(r.perT * ef), r.unc && r.unc.kgco2e_per_t) + "</td>" +
         (d.hasRemarks ? "<td>" + esc(r.remarks) + (r.flagged ? " ⚑" : "") + "</td>" : "") + '<td class="h">' + esc(r.hash) + "</td></tr>").join("") + "</table>";
+    if (U) h += '<div class="m" style="margin-top:6px">± values combine, in quadrature: meter accuracy class ' + esc(U.meter_pct) + "%, CT or probe accuracy " + esc(U.ct_pct) + "%, logging and boundary error " + esc(U.boundary_min) + " min, charge-weight error " + esc(U.weight_kg) +
+      " kg (kWh/t and kgCO₂e/t only). These are user-entered values. They do not cover systematic errors such as a wrong CT ratio, or uncertainty in the emission factor.</div>";
+    if (d.seriesRows && d.seriesRows.length) h += "<h2>Meter-series receipts</h2><table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Hash (first 12)</th></tr>" +
+      d.seriesRows.map(r => { const u = r.unc || {}; return "<tr><td>" + esc(r.id) + "</td><td>" + clock(r.start) + "–" + clock(r.end) + "</td><td>" + esc(r.tonnes) + "</td><td>" + pm(r.kwh, u.kwh) + "</td><td>" + pm(r.kwh_per_t, u.kwh_per_t) + "</td><td>" + pm(r.kgco2e_per_t, u.kgco2e_per_t) + '</td><td class="h">' + esc(r.hash) + "</td></tr>"; }).join("") + "</table>";
     if (S.flagged.n) h += '<h2>Flagged heats (remarks contain "hold" or "long") — observational</h2><div class=g>' + tile(S.flagged.n + " heats", "flagged") + tile(f0(S.flagged.kwh_t) + " kWh/t", "flagged average") +
       (S.rest.n ? tile(f0(S.rest.kwh_t) + " kWh/t", "other " + S.rest.n + " heats") + tile((S.diff >= 0 ? "+" : "") + f0(S.diff) + " kWh/t", "flagged minus rest") : "") +
       '</div><div class="m">Observational only: groups of heats compared as they happened, not a controlled test. Flagged heats may differ in grade, size or start-up condition.</div>';
@@ -712,7 +756,7 @@
     if (d.seriesAnchor) h += '<div class="m" style="margin-top:6px">Head hash of the meter-series receipt chain:</div><div class="h">' + esc(d.seriesAnchor) + "</div>";
     h += '<div class="box"><b>Limits</b><ul style="margin:4px 0 0 18px;padding:0"><li>Hashes from a heat log prove the log was not changed afterwards; they do not prove the figures were correct.</li>' +
       "<li>Sample size: " + S.all.n + " heat(s)" + (S.all.n < 20 ? " (small; averages and comparisons are noisy)" : "") + ". Flagged-heat comparisons are observational.</li>" +
-      "<li>Energy figures are as supplied (" + esc(d.source) + "); the emission factor is a grid average, not a plant-specific measurement.</li>" +
+      "<li>Energy figures are as supplied (" + esc(d.source) + "); " + (d.efCustom ? "the emission factor is user-entered and was not checked." : "the emission factor is a grid average, not a plant-specific measurement.") + "</li>" +
       "<li>Planner and break-even results elsewhere in HeatLedger Studio come from a synthetic model with assumed parameters and are not part of this report.</li></ul></div></body></html>";
     return h;
   }
@@ -721,5 +765,5 @@
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
     describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
-    hasPanelReadings, dataChecks, checksReportText };
+    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty };
 });

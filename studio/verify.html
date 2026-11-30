@@ -31,10 +31,13 @@
     $("out").style.display = "block";
     $("verdict").innerHTML = r.ok ? '<span class="ok">OVERALL: OK</span> · ' + r.heats.length + " heats verified" + (r.heats.some(h => h.status) ? ' · <span class="bad">marked UNVERIFIED by the issuer (data checks failed)</span>' : "") : '<span class="bad">OVERALL: ' + esc(r.verdict) + "</span>";
     $("headLine").innerHTML = "Head hash in chain: <span class=hash>" + esc(r.head) + "</span> " + (r.anchorMatches ? '<span class="pill ok">matches anchor</span>' : '<span class="pill bad">differs from anchor</span>');
-    $("tbl").innerHTML = "<table><tr><th>#</th><th>Heat</th><th>Window</th><th>t</th><th>kWh (from readings)</th><th>Hash</th><th>Result</th></tr>" + r.heats.map(h =>
+    const has = r.heats.some(h => h.unc || h.ef != null), wrap = ' style="white-space:normal;text-align:left;min-width:220px"';
+    const inputs = h => (h.ef != null ? "Factor " + esc(h.ef) + " tCO₂/MWh, " + esc(h.efLabel) : "no factor recorded") +
+      (h.unc ? "<br>Meter " + esc(h.unc.meter_pct) + "%, CT " + esc(h.unc.ct_pct) + "%, boundary " + esc(h.unc.boundary_min) + " min, weight " + esc(h.unc.weight_kg) + " kg" : "");
+    $("tbl").innerHTML = "<table><tr><th>#</th><th>Heat</th><th>Window</th><th>t</th><th>kWh (from readings)</th><th>Hash</th><th>Result</th>" + (has ? "<th" + wrap + ">Factor and uncertainty inputs (as recorded)</th>" : "") + "</tr>" + r.heats.map(h =>
       "<tr><td>" + h.n + "</td><td>" + esc(h.id) + (h.status ? ' <span class="pill bad">' + esc(h.status) + "</span>" : "") + "</td><td>" + (typeof h.start === "number" && typeof h.end === "number" ? clock(h.start) + "–" + clock(h.end) : "–") + "</td><td>" + (h.tonnes == null ? "–" : esc(h.tonnes)) +
       "</td><td>" + (h.kwh == null ? "–" : h.kwh.toFixed(1)) + "</td><td class=hash>" + esc(String(h.hash).slice(0, 12)) + "</td><td>" +
-      (h.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">FAIL</span> <span class="mut">' + esc(h.reason) + "</span>") + "</td></tr>").join("") + "</table>";
+      (h.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">FAIL</span> <span class="mut">' + esc(h.reason) + "</span>") + "</td>" + (has ? "<td" + wrap + ">" + inputs(h) + "</td>" : "") + "</tr>").join("") + "</table>";
   }
   function example(tamper) { // SYNTHETIC readings, generated here
     const hs = [0, 1, 2, 3].map(i => ({ id: "H0" + (i + 1), start: 360 + i * 120, end: 360 + i * 120 + 60, tonnes: 1.2 + i / 10, kw: Array.from({ length: 60 }, (_, j) => +(1500 + 40 * Math.sin(j / 5 + i)).toFixed(1)) }));

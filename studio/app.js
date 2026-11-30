@@ -88,6 +88,16 @@
     document.querySelectorAll("#modes button").forEach(x => x.classList.toggle("on", x === b));
     ["mLog", "mSer"].forEach(id => $(id).style.display = id === b.dataset.m ? "block" : "none"); });
 
+  // --- receipt settings shared by both modes (hashed into every receipt) ---
+  function settings() {
+    const custom = $("efSel").value === "custom", n = id => $(id).value.trim() === "" ? NaN : +$(id).value;
+    const s = { custom, ef: custom ? n("efVal") : E.CEA_EF.ef, efLabel: custom ? $("efSrc").value.trim() : E.CEA_EF.label,
+      unc: { meter_pct: n("uMeter"), ct_pct: n("uCt"), boundary_min: n("uBnd"), weight_kg: n("uKg") } };
+    s.error = E.checkSettings(s); return s;
+  }
+  const pm = (v, u) => u == null ? v : v + ' <span class="mut">± ' + u.toFixed(1) + "</span>";
+  let lastSet = null;
+
   // --- mode 1: heat log ---
   const SAMPLE = "heat,grade,weight_kg,start,tap,kwh,remarks\n1,SYN-A,1100,18:10,19:50,640,\n2,SYN-A,1250,20:20,21:55,722,\n3,SYN-B,1050,22:30,00:15,690,long wait for pour\n4,SYN-A,1200,00:40,02:10,690,\n5,SYN-B,1150,02:45,04:30,684,hold for ladle\n6,SYN-A,1300,05:10,06:40,742,\n7,SYN-A,1180,07:20,08:50,690,";
   let lastRows = [];
@@ -105,21 +115,25 @@
     const P0 = E.parseHeatLog($("csv").value); userMap = { sig: P0.headers.join(""), map, weightUnit: $("mapUnit").value }; calc(); };
   $("csv").addEventListener("input", () => { userMap = null; });
   function calc() {
-    const P = parseLog(), ef = +$("ef").value, tar = +$("tar").value; lastRows = []; $("outCard").style.display = "block"; $("flagBox").innerHTML = "";
+    const P = parseLog(), set = settings(), ef = set.ef, tar = +$("tar").value; lastRows = []; $("outCard").style.display = "block"; $("flagBox").innerHTML = "";
     $("mapBox").innerHTML = ""; lastStats = null;
+    if (set.error) { $("lWarn").innerHTML = '<div class="warn">' + esc(set.error) + " No receipts until this is fixed (Receipt settings, above).</div>"; $("sumTiles").innerHTML = ""; $("tbl").innerHTML = ""; return; }
+    lastSet = set;
     if (P.needsMapping) { $("lWarn").innerHTML = ""; $("sumTiles").innerHTML = ""; $("tbl").innerHTML = ""; $("mapBox").innerHTML = mapUi(P); return; }
     $("lWarn").innerHTML = P.errors.concat(P.warnings).map(w => '<div class="warn">' + esc(w) + "</div>").join("");
     if (!P.rows.length) { $("sumTiles").innerHTML = ""; $("tbl").innerHTML = "<p class=bad>" + (P.errors.length ? "Fix the header and try again." : "No valid rows. Check HH:MM times, weights and kWh.") + "</p>" +
       P.skipped.map(s => "<div class=mut>line " + s.line + ": " + s.reason + "</div>").join(""); return; }
     let prev = E.ZERO; const hasGrade = P.rows.some(r => r.grade), hasRem = P.rows.some(r => r.remarks), hasHold = P.rows.some(r => r.hold != null);
     const good = P.rows.map((r, n) => { const dur = r.tap - r.start, cost = tar * r.kwh * E.avgm(r.start % 1440, r.start % 1440 + Math.min(dur, 2880));
-      const pl = E.payload({ id: hid(n + 1), start: r.start, end: r.tap, tonnes: r.tonnes, kw: [r.kwh] }, prev), hash = E.sha256(pl);
-      const g = Object.assign({}, r, { rsT: cost / r.tonnes, hash: hash.slice(0, 12), full: hash, prev: prev.slice(0, 12) }); prev = hash; return g; });
+      const pl = E.payload({ id: hid(n + 1), start: r.start, end: r.tap, tonnes: r.tonnes, kw: [r.kwh], ef, ef_label: set.efLabel, unc: set.unc }, prev), hash = E.sha256(pl);
+      // a heat log has no power readings, so the heat's average kW stands in for the kW at its start and end
+      const avgKw = dur > 0 ? r.kwh / (dur / 60) : 0, unc = E.uncertainty({ kwh: r.kwh, tonnes: r.tonnes, startKw: avgKw, endKw: avgKw }, set.unc, ef);
+      const g = Object.assign({}, r, { unc, rsT: cost / r.tonnes, hash: hash.slice(0, 12), full: hash, prev: prev.slice(0, 12) }); prev = hash; return g; });
     lastRows = good; const S = E.logStats(good, ef); lastStats = S;
     const sk = P.skipped.length ? " (" + P.skipped.length + " rows skipped)" : "";
     $("sumTiles").innerHTML = tile(good.length, "heats read" + sk) + tile(S.all.tonnes.toFixed(2) + " t", "total metal") + tile(Math.round(S.all.kwh_t) + " kWh/t", "weighted average (range " + Math.round(S.min) + "–" + Math.round(S.max) + ")") + tile(Math.round(S.all.kg_t) + " kgCO₂e/t", "at " + ef + " tCO₂/MWh");
     $("tbl").innerHTML = "<table><tr><th>Heat</th>" + (hasGrade ? "<th>Grade</th>" : "") + "<th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>₹/t</th><th>kgCO₂e/t</th>" + (hasHold ? "<th>Hold min</th>" : "") + (hasRem ? "<th>Remarks</th>" : "") + "<th>Hash</th></tr>" +
-      good.map(g => "<tr" + (g.flagged ? ' class="flag"' : "") + "><td>" + esc(g.heat) + "</td>" + (hasGrade ? "<td>" + esc(g.grade) + "</td>" : "") + "<td>" + abs(g.start) + "–" + abs(g.tap) + "</td><td>" + g.tonnes.toFixed(3) + "</td><td>" + g.kwh + "</td><td>" + Math.round(g.perT) + "</td><td>₹" + Math.round(g.rsT) + "</td><td>" + Math.round(g.perT * ef) + "</td>" +
+      good.map(g => "<tr" + (g.flagged ? ' class="flag"' : "") + "><td>" + esc(g.heat) + "</td>" + (hasGrade ? "<td>" + esc(g.grade) + "</td>" : "") + "<td>" + abs(g.start) + "–" + abs(g.tap) + "</td><td>" + g.tonnes.toFixed(3) + "</td><td>" + pm(g.kwh, g.unc.kwh) + "</td><td>" + pm(Math.round(g.perT), g.unc.kwh_per_t) + "</td><td>₹" + Math.round(g.rsT) + "</td><td>" + pm(Math.round(g.perT * ef), g.unc.kgco2e_per_t) + "</td>" +
         (hasHold ? "<td>" + (g.hold == null ? "–" : g.hold) + "</td>" : "") + (hasRem ? "<td>" + esc(g.remarks) + (g.flagged ? " ⚑" : "") + "</td>" : "") + "<td class=hash>" + g.hash + "</td></tr>").join("") + "</table>" +
       (P.skipped.length ? "<p class=mut>Skipped: " + P.skipped.map(s => "line " + s.line + " (" + s.reason + ")").join("; ") + "</p>" : "");
     $("flagBox").innerHTML = S.flagged.n ? '<div class="card" style="margin-top:12px"><h3>Flagged heats (remarks contain "hold" or "long") · observational</h3><div class="row">' + tile(S.flagged.n + " heats", "flagged") + tile(Math.round(S.flagged.kwh_t) + " kWh/t", "flagged average") +
@@ -131,7 +145,7 @@
   $("calc").onclick = calc; $("sample").onclick = () => { $("csv").value = SAMPLE; calc(); };
   $("file").onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(t => { $("csv").value = t; calc(); }); };
   const q = v => /[",\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
-  $("dl").onclick = () => { const ef = +$("ef").value, csv = "heat,grade,window,tonnes,kwh,kwh_per_t,rs_per_t,kgco2e_per_t,hold_min,remarks,flagged,prev_hash,hash\n" + lastRows.map(g => [q(g.heat), q(g.grade), abs(g.start) + "-" + abs(g.tap), g.tonnes, g.kwh, g.perT.toFixed(1), Math.round(g.rsT), (g.perT * ef).toFixed(1), g.hold == null ? "" : g.hold, q(g.remarks), g.flagged ? 1 : 0, g.prev, g.hash].join(",")).join("\n");
+  $("dl").onclick = () => { if (!lastRows.length) return; const S = lastSet, ef = S.ef, u = S.unc, csv = "heat,grade,window,tonnes,kwh,kwh_per_t,rs_per_t,kgco2e_per_t,hold_min,remarks,flagged,prev_hash,hash,kwh_pm,kwh_per_t_pm,kgco2e_per_t_pm,ef_tco2_per_mwh,ef_label,meter_pct,ct_pct,boundary_min,weight_kg\n" + lastRows.map(g => [q(g.heat), q(g.grade), abs(g.start) + "-" + abs(g.tap), g.tonnes, g.kwh, g.perT.toFixed(1), Math.round(g.rsT), (g.perT * ef).toFixed(1), g.hold == null ? "" : g.hold, q(g.remarks), g.flagged ? 1 : 0, g.prev, g.hash, g.unc.kwh.toFixed(1), g.unc.kwh_per_t.toFixed(1), g.unc.kgco2e_per_t.toFixed(1), ef, q(S.efLabel), u.meter_pct, u.ct_pct, u.boundary_min, u.weight_kg].join(",")).join("\n");
     download("heatledger_receipts.csv", csv, "text/csv"); };
 
   // --- mode 2: meter series ---
@@ -159,7 +173,7 @@
     $("chkVerdict").innerHTML = "Overall: " + pill(R.verdict);
     $("chkList").innerHTML = R.checks.map(c => "<p>" + pill(c.status) + " <b>" + c.n + ". " + esc(c.title) + "</b><br>" + c.messages.map(m => '<span class="mut">' + esc(m) + "</span>").join("<br>") + "</p>").join("");
     const v = (x, d) => x == null ? "–" : x.toFixed(d);
-    $("chkTbl").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>Series kWh</th><th>Panel kWh</th><th>Difference %</th><th>Result</th></tr>" + R.heats.map(h => "<tr><td>" + esc(h.heat) + "</td><td>" + h.start + "–" + h.tap + "</td><td>" + v(h.series, 1) + "</td><td>" + v(h.panel, 1) + "</td><td>" + v(h.diffPct, 1) + "</td><td>" + h.status + "</td></tr>").join("") + "</table><p class=mut>Median series/panel ratio: " + v(R.medianRatio, 3) + "</p>";
+    $("chkTbl").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>Series kWh</th><th>Panel kWh</th><th>Shift min</th><th>Difference %</th><th>Result</th></tr>" + R.heats.map(h => "<tr><td>" + esc(h.heat) + "</td><td>" + h.start + "–" + h.tap + "</td><td>" + v(h.series, 1) + "</td><td>" + v(h.panel, 1) + "</td><td>" + (h.shift == null ? "–" : (h.shift > 0 ? "+" : "") + h.shift) + "</td><td>" + v(h.diffPct, 1) + "</td><td>" + h.status + "</td></tr>").join("") + "</table><p class=mut>Median series/panel ratio: " + v(R.medianRatio, 3) + "</p>";
     $("ackRow").style.display = R.verdict === "FAIL" ? "block" : "none";
     $("issue").disabled = R.verdict === "FAIL" && !$("ack").checked;
   }
@@ -205,13 +219,14 @@
   $("issue").onclick = () => { if (!SER) return; runChecks();
     const failed = !!CHK && CHK.R.verdict === "FAIL";
     if (failed && !$("ack").checked) { $("matchNote").textContent = "Data checks FAILED. Review them above, or tick “I understand, proceed” to issue receipts marked UNVERIFIED."; return; }
-    const ef = +$("ef2").value, idx = [];
+    const set = settings(), ef = set.ef, idx = [];
+    if (set.error) { $("matchNote").textContent = set.error + " No receipts until this is fixed (Receipt settings, above)."; return; }
     SER.desc.forEach((d, i) => { if (SER.tonnes[i] > 0) idx.push(i); });
     if (!idx.length) { $("matchNote").textContent = "Enter tonnes for at least one heat (or match to a heat log) first."; return; }
     const heats = idx.map((i, n) => { const d = SER.desc[i]; return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3), status: failed ? "UNVERIFIED" : undefined }; });
-    const R = E.seriesReceipts(SER.ps.p, heats, ef); SER.issued = { R, idx, unverified: failed }; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
+    const R = E.seriesReceipts(SER.ps.p, heats, ef, { efLabel: set.efLabel, unc: set.unc }); SER.issued = { R, idx, unverified: failed, set }; $("matchNote").textContent = ""; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
     $("recCard").style.display = "block"; $("expNote2").textContent = failed ? "UNVERIFIED: data checks failed; every payload in this chain carries status UNVERIFIED." : "";
-    $("sRec").innerHTML = (failed ? '<div class="warn"><b>UNVERIFIED.</b> Data checks failed; these receipts are marked UNVERIFIED.</div>' : "") + "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + r.kwh + "</td><td>" + r.kwh_per_t + "</td><td>" + r.kgco2e_per_t + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
+    $("sRec").innerHTML = (failed ? '<div class="warn"><b>UNVERIFIED.</b> Data checks failed; these receipts are marked UNVERIFIED.</div>' : "") + "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + pm(r.kwh, r.unc.kwh) + "</td><td>" + pm(r.kwh_per_t, r.unc.kwh_per_t) + "</td><td>" + pm(r.kgco2e_per_t, r.unc.kgco2e_per_t) + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
     // side-by-side vs heat log
     if (SER.log && idx.some(i => SER.match[i] >= 0)) { const C = E.compareLog(R.rows, SER.log, idx.map(i => SER.match[i])); SER.issued.C = C;
       $("cmpBox").innerHTML = '<h2 style="margin-top:14px">Meter series vs heat log (kWh per heat)</h2><div class="row">' + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div>" +
@@ -223,6 +238,15 @@
       '<div class="row">' + tile(fin(cal.hold_kw_est) ? f1(cal.hold_kw_est) + " kW" : "n/a", "estimated holding power (median over " + nh + " heats with a hold phase)") + tile(fin(cal.fixed_est) ? f1(cal.fixed_est) + " kWh" : "n/a", "fixed energy per heat (regression intercept)") +
       tile(fin(cal.kwh_per_t_melt_est) ? f1(cal.kwh_per_t_melt_est) + " kWh/t" : "n/a", "melt energy (slope)") + tile(cal.n, "heats used") + "</div>" +
       '<p class="note">Melt energy is regressed on tonnes, so it needs heats of different sizes' + (fin(cal.fixed_est) ? "" : " (not estimable here: fewer than 2 heats or identical tonnes)") + ". Feed these into the Break-even tab’s “Check your own furnace” to see whether scheduling pays.</p>"; };
+
+  // any change to the settings recomputes heat-log receipts and withdraws series receipts, so nothing on screen carries old inputs
+  function settingsChanged() {
+    const custom = $("efSel").value === "custom"; $("efValBox").style.display = $("efSrcBox").style.display = custom ? "block" : "none";
+    if (SER && SER.issued) { $("recCard").style.display = "none"; issuedCtx = null; SER.issued = null; $("matchNote").textContent = "Receipt settings changed: issue the receipts again."; }
+    if ($("outCard").style.display !== "none") calc();
+  }
+  ["efSel", "efVal", "efSrc", "uMeter", "uCt", "uBnd", "uKg"].forEach(id => $(id).addEventListener("input", settingsChanged));
+  $("efSel").addEventListener("change", settingsChanged);
 
   // --- shared export / copy ---
   function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
@@ -258,9 +282,9 @@
   // --- pilot report (opens a self-contained printable page; nothing is uploaded) ---
   $("report").onclick = () => {
     const note = $("repNote"); if (!lastRows.length || !lastStats) { note.textContent = "Compute receipts from a heat log first (Heat log CSV mode), then open the report."; return; }
-    const ef = +$("ef").value, d = new Date(), pad = n => String(n).padStart(2, "0"), I = SER && SER.issued;
+    const ef = lastSet.ef, d = new Date(), pad = n => String(n).padStart(2, "0"), I = SER && SER.issued;
     const data = { date: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), source: $("srcLabel").value || "user-supplied heat log, unaudited", ef,
-      efSource: ef === 0.71 ? "CEA FY2024-25 v21 grid factor (provisional)" : "user-entered value (the default 0.710 is the CEA FY2024-25 v21 grid factor, provisional)",
+      efSource: lastSet.efLabel, efCustom: lastSet.custom, unc: lastSet.unc, seriesRows: I ? I.R.rows : null,
       stats: E.logStats(lastRows, ef), rows: lastRows, hasGrade: lastRows.some(r => r.grade), hasRemarks: lastRows.some(r => r.remarks), anchor: lastRows[lastRows.length - 1].full,
       calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null, seriesUnverified: !!(I && I.unverified),
       seriesInfo: I ? SER.ps.n + " readings, " + (SER.ps.step === 1 ? "1-minute" : SER.ps.step + "-minute") + ", " + (SER.ps.p.length / 60).toFixed(1) + " h; nameplate " + $("np").value + " kW, melt threshold " + SER.mt + " kW, holding estimate " + $("he").value + " kW; " + I.R.rows.length + " heats receipted" : "" };

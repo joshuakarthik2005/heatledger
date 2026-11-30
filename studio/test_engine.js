@@ -267,7 +267,8 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   // (b) analyzer 1.5x panel
   const B = run(make({ scale: 1.5 }));
   ok(B.verdict === "FAIL" && st(B, 1) === "FAIL" && st(B, 2) === "FAIL", "(b) 1.5x analyzer fails checks 1 and 2: " + show(B));
-  ok(/scale or clock problem/.test(msg(B, 1)) && Math.abs(B.medianRatio - 1.5) < 0.01 && B.heats.every(h => h.status === "FAIL"), "(b) systematic ratio flagged");
+  // the best-fit shift trims the ratio from 1.5 to about 1.31 by moving 5 of 40 minutes into idle; it must still fail
+  ok(/FAIL: scale or clock problem/.test(msg(B, 1)) && B.medianRatio > 1.25 && B.medianRatio < 1.4 && B.heats.every(h => h.status === "FAIL") && /with no shift: 1\.500/.test(msg(B, 1)), "(b) systematic ratio flagged " + B.medianRatio);
   // (c) constant phase split
   const C = run(make({ constant: true }));
   ok(st(C, 6) === "WARN" && /unnaturally constant split/.test(msg(C, 6)) && C.verdict === "WARN", "(c) constant split warns check 6: " + show(C));
@@ -294,7 +295,7 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(!E.hasPanelReadings(E.parseHeatLog("heat,weight_kg,start,tap,kwh\n1,480,06:10,06:50,300")) && E.hasPanelReadings(E.parseHeatLog(clean.log)), "checks apply only with panel readings");
   // report text
   const txt = E.checksReportText(B, "2026-01-05");
-  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: 1\.500/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
+  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: 1\.3\d\d/.test(txt) && /shift min/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
   // UNVERIFIED mark lives inside the hashed payload; unmarked payloads are unchanged
   const h = { id: "H01", start: 1, end: 3, tonnes: 0.5, kw: [1, 2] }, plainPl = E.payload(h, E.ZERO), marked = E.payload(Object.assign({ status: "UNVERIFIED" }, h), E.ZERO);
   ok(plainPl === '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"prev":"' + E.ZERO + '"}', "payload without status is unchanged");
@@ -304,6 +305,45 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const stripped = [{ payload: sr.chain[0].payload.replace(',"status":"UNVERIFIED"', ""), hash: sr.chain[0].hash }];
   ok(!E.verifyChainDetail(stripped, anchor).ok, "removing the UNVERIFIED mark breaks verification");
   console.log("data checks verdicts: clean " + A.verdict + ", 1.5x " + B.verdict + ", constant split " + C.verdict + ", future " + D.verdict);
+  // ---- boundary tolerance: heat-log times moved relative to the analyzer ----
+  const moveTimes = (log, ds) => log.split("\n").map((l, i) => { if (!i) return l; const c = l.split(",");
+    [2, 3].forEach(k => { const [h, m] = c[k].split(":").map(Number), t = h * 60 + m + ds[i - 1]; c[k] = String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); }); return c.join(","); }).join("\n");
+  const moved = ds => run({ series: clean.series, log: moveTimes(clean.log, ds) });
+  const mixed = [4, -3, 2, -4, 1, -2], M = moved(mixed);
+  ok(M.verdict === "PASS" && M.heats.map(h => h.shift).join() === mixed.map(d => -d).join() && M.heats.every(h => Math.abs(h.diffPct) < 0.1), "times shifted by up to 4 min pass, shift recovered: " + M.heats.map(h => h.shift).join() + " " + show(M));
+  const late = moved([-4, -4, -4, -4, -4, -4]);
+  ok(late.verdict === "WARN" && st(late, 1) === "WARN" && /clock offset between heat log and analyzer/.test(msg(late, 1)) && /\+4 min/.test(msg(late, 1)), "common 4-minute offset warns: " + show(late));
+  const edge = moved([-3, -3, -3, -3, -3, -3]);
+  ok(edge.verdict === "PASS" && !/clock offset/.test(msg(edge, 1)), "median shift of exactly 3 does not warn");
+  { const far = moved([9, 9, 9, 9, 9, 9]); ok(st(far, 1) === "WARN" && /clock offset/.test(msg(far, 1)) && far.heats.every(h => h.shift === -5), "offset past the search range pins at -5 and warns: " + show(far)); }
+  ok(st(moved([14, 14, 14, 14, 14, 14]), 1) === "FAIL", "a large offset still fails");
+  // known blind spot: a moderate over-reading can be absorbed by shifting into idle, so the unshifted ratio is checked too
+  const over = run(make({ scale: 1.18 }));
+  ok(over.heats.every(h => h.status === "PASS") && st(over, 1) === "WARN" && /analyzer reads high/.test(msg(over, 1)), "1.18x absorbed per heat but still warned: " + show(over));
+  ok(st(run(make({ scale: 0.85 })), 1) === "FAIL", "under-reading cannot be absorbed");
+  // ---- uncertainty ----
+  const unc = { meter_pct: 1, ct_pct: 1, boundary_min: 2, weight_kg: 5 };
+  const u = E.uncertainty({ kwh: 300, tonnes: 0.5, startKw: 400, endKw: 500 }, unc, 0.71);
+  const rel = Math.sqrt(0.01 ** 2 + 0.01 ** 2 + (15 / 300) ** 2), relT = Math.sqrt(rel ** 2 + 0.01 ** 2);
+  ok(Math.abs(u.boundaryKwh - 15) < 1e-9 && Math.abs(u.kwh - 300 * rel) < 1e-9 && Math.abs(u.kwh_per_t - 600 * relT) < 1e-9 && Math.abs(u.kgco2e_per_t - 600 * 0.71 * relT) < 1e-9, "quadrature by hand " + JSON.stringify(u));
+  ok(E.uncertainty({ kwh: 300, tonnes: 0.5, startKw: 400, endKw: 500 }, { meter_pct: 0, ct_pct: 0, boundary_min: 0, weight_kg: 0 }, 0.71).kwh_per_t === 0, "zero inputs give zero");
+  const good = { ef: 0.71, efLabel: E.CEA_EF.label, unc };
+  ok(E.CEA_EF.ef === 0.71 && /provisional/.test(E.CEA_EF.label) && E.checkSettings(good) === "", "CEA default is labelled provisional");
+  ok(/source label/.test(E.checkSettings(Object.assign({}, good, { efLabel: "  " }))) && /above 0/.test(E.checkSettings(Object.assign({}, good, { ef: NaN }))) && /meter accuracy/.test(E.checkSettings(Object.assign({}, good, { unc: Object.assign({}, unc, { meter_pct: NaN }) }))) && /charge-weight/.test(E.checkSettings(Object.assign({}, good, { unc: Object.assign({}, unc, { weight_kg: -1 }) }))), "unusable settings are refused");
+  // factor, label and inputs are inside the hashed payload
+  const base = { id: "H01", start: 10, end: 50, s: 10, e: 50, tonnes: 0.48 };
+  const issue = (ef, label, up) => E.seriesReceipts(psB.p, [base], ef, { efLabel: label, unc: Object.assign({}, unc, up) });
+  const r0 = issue(0.71, E.CEA_EF.label), p0 = JSON.parse(r0.chain[0].payload), h0 = r0.chain[0].hash;
+  ok(p0.ef === 0.71 && p0.ef_label === E.CEA_EF.label && JSON.stringify(p0.unc) === JSON.stringify(unc) && r0.rows[0].unc.kwh > 0, "payload records factor, label, inputs");
+  ok([issue(0.72, E.CEA_EF.label), issue(0.71, "other source"), issue(0.71, E.CEA_EF.label, { meter_pct: 0.5 }), issue(0.71, E.CEA_EF.label, { ct_pct: 2 }), issue(0.71, E.CEA_EF.label, { boundary_min: 3 }), issue(0.71, E.CEA_EF.label, { weight_kg: 6 })].every(r => r.chain[0].hash !== h0), "changing any of them changes the hash");
+  const dv = E.verifyChainDetail(r0.chain, h0);
+  ok(dv.ok && dv.heats[0].ef === 0.71 && dv.heats[0].efLabel === E.CEA_EF.label && dv.heats[0].unc.weight_kg === 5, "verifier reports them");
+  ok(E.verifyChainDetail(E.rechainFrom(r0.chain, 0, () => {}), h0).ok, "rechain keeps the new fields byte for byte");
+  ok(E.verifyChainDetail(sr.chain, anchor).heats[0].unc === null && sr.rows[0].unc === undefined, "chains without settings are as before");
+  const lg0 = E.parseHeatLog("heat,wt,start,tap,kwh\n1,500,06:00,07:00,300"), repU = E.reportHtml({ date: "2026-01-02", source: "invented", ef: 0.5, efSource: "my <source>", efCustom: true, unc, stats: E.logStats(lg0.rows, 0.5),
+    rows: lg0.rows.map(r => Object.assign({ hash: "a", unc: E.uncertainty({ kwh: 300, tonnes: 0.5, startKw: 300, endKw: 300 }, unc, 0.5) }, r)), seriesRows: r0.rows, anchor: "f".repeat(64) });
+  ok(/300 ± 10\.9/.test(repU) && /600 ± 22.5/.test(repU) && /300 ± 11\.3/.test(repU) && /my &lt;source&gt;/.test(repU) && /user-entered and was not checked/.test(repU) && /Meter-series receipts/.test(repU) && /systematic errors/.test(repU), "report shows uncertainty");
+  console.log("boundary shift: mixed up to 4 min " + M.verdict + ", common 4 min " + late.verdict + ", 1.18x " + over.verdict);
 }
 // study smoke: planner should beat baseline on kWh/t
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);
