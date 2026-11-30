@@ -29,10 +29,10 @@
     if (!/^[0-9a-f]{64}$/.test(anchor)) return show("Enter the anchored head hash: 64 hexadecimal characters.");
     const r = E.verifyChainDetail(p.chain, anchor);
     $("out").style.display = "block";
-    $("verdict").innerHTML = r.ok ? '<span class="ok">OVERALL: OK</span> · ' + r.heats.length + " heats verified" : '<span class="bad">OVERALL: ' + esc(r.verdict) + "</span>";
+    $("verdict").innerHTML = r.ok ? '<span class="ok">OVERALL: OK</span> · ' + r.heats.length + " heats verified" + (r.heats.some(h => h.status) ? ' · <span class="bad">marked UNVERIFIED by the issuer (data checks failed)</span>' : "") : '<span class="bad">OVERALL: ' + esc(r.verdict) + "</span>";
     $("headLine").innerHTML = "Head hash in chain: <span class=hash>" + esc(r.head) + "</span> " + (r.anchorMatches ? '<span class="pill ok">matches anchor</span>' : '<span class="pill bad">differs from anchor</span>');
     $("tbl").innerHTML = "<table><tr><th>#</th><th>Heat</th><th>Window</th><th>t</th><th>kWh (from readings)</th><th>Hash</th><th>Result</th></tr>" + r.heats.map(h =>
-      "<tr><td>" + h.n + "</td><td>" + esc(h.id) + "</td><td>" + (typeof h.start === "number" && typeof h.end === "number" ? clock(h.start) + "–" + clock(h.end) : "–") + "</td><td>" + (h.tonnes == null ? "–" : esc(h.tonnes)) +
+      "<tr><td>" + h.n + "</td><td>" + esc(h.id) + (h.status ? ' <span class="pill bad">' + esc(h.status) + "</span>" : "") + "</td><td>" + (typeof h.start === "number" && typeof h.end === "number" ? clock(h.start) + "–" + clock(h.end) : "–") + "</td><td>" + (h.tonnes == null ? "–" : esc(h.tonnes)) +
       "</td><td>" + (h.kwh == null ? "–" : h.kwh.toFixed(1)) + "</td><td class=hash>" + esc(String(h.hash).slice(0, 12)) + "</td><td>" +
       (h.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">FAIL</span> <span class="mut">' + esc(h.reason) + "</span>") + "</td></tr>").join("") + "</table>";
   }

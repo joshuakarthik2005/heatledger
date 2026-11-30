@@ -219,7 +219,7 @@
   const ZERO = "0".repeat(64);
   function payload(h, prev) {
     return '{"id":"' + h.id + '","start":' + h.start + ',"end":' + h.end + ',"tonnes":' + pyFloat(h.tonnes) +
-      ',"kw":[' + h.kw.map(pyFloat).join(",") + '],"prev":"' + prev + '"}';
+      ',"kw":[' + h.kw.map(pyFloat).join(",") + ']' + (h.status ? ',"status":' + JSON.stringify(String(h.status)) : "") + ',"prev":"' + prev + '"}';
   }
   function buildChain(heats) { // heats: [{id,start,end,tonnes,kw:[...1-dp readings]}]
     let prev = ZERO; return heats.map(h => { const pl = payload(h, prev), hash = sha256(pl); prev = hash; return { payload: pl, hash }; });
@@ -238,7 +238,7 @@
     const out = chain.slice(0, from); let prev = from ? chain[from - 1].hash : ZERO;
     for (let n = from; n < chain.length; n++) {
       const d = JSON.parse(chain[n].payload); d.prev = prev; if (n === from) edit(d);
-      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw }, prev);
+      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status }, prev);
       prev = sha256(pl); out.push({ payload: pl, hash: prev });
     }
     return out;
@@ -269,7 +269,7 @@
       if (d && d.prev !== prev) reasons.push("link to previous heat is broken");
       if (sha256(c.payload) !== String(c.hash).toLowerCase()) reasons.push("payload does not match its hash");
       let kwh = null; if (d && Array.isArray(d.kw)) kwh = d.kw.reduce((a, b) => a + b, 0) / 60.0;
-      heats.push({ n: n + 1, id: d && d.id != null ? String(d.id) : "?", start: d && d.start, end: d && d.end, tonnes: d && d.tonnes, kwh,
+      heats.push({ n: n + 1, id: d && d.id != null ? String(d.id) : "?", start: d && d.start, end: d && d.end, tonnes: d && d.tonnes, kwh, status: d && d.status ? String(d.status) : null,
         ok: !reasons.length, reason: reasons.join("; "), hash: c.hash }); prev = String(c.hash).toLowerCase();
     });
     const lc = chain.map(c => ({ payload: c.payload, hash: String(c.hash).toLowerCase() }));
@@ -353,7 +353,8 @@
       while (prevStart !== null && start < prevStart) { day++; start += 1440; crossings++; }
       const tap = start - s + t + (t < s ? 1440 : 0), remarks = cell(c, "remarks"), hm = cell(c, "hold_min");
       out.push({ line, heat: cell(c, "heat") || String(out.length + 1), grade: cell(c, "grade"), tonnes, kwh, perT: kwh / tonnes, start, tap, remarks,
-        flagged: /hold|long/i.test(remarks), hold: hm ? +hm : null, fromMeters });
+        flagged: /hold|long/i.test(remarks), hold: hm ? +hm : null, fromMeters,
+        meterBefore: map.meter_before && !isNaN(num(cell(c, "meter_before"))) ? num(cell(c, "meter_before")) : null, meterAfter: map.meter_after && !isNaN(num(cell(c, "meter_after"))) ? num(cell(c, "meter_after")) : null });
       prevStart = start;
     });
     if (crossings || out.some(o => o.tap >= 1440)) warnings.push("Run crosses midnight: times were read as a continuous multi-day run.");
@@ -396,9 +397,12 @@
     return { key: s.replace(/[^a-z0-9]+/g, ""), bu };
   }
   function phaseOf(key) { let m = /^(?:l|pl|activepowerl|powerl)([123])(kw|w)$/.exec(key) || /^(?:p|pl)([123])(kw|w)?$/.exec(key) || /^(?:kwl|kw)([123])()$/.exec(key); return m ? { n: +m[1], unit: m[2] || null } : null; }
+  function isVoltHeader(h) { const key = seriesHeader(h).key;
+    if (/^l[123]$/.test(key)) return /[(\[]\s*v\s*[)\]]/i.test(String(h));
+    return /^(?:v|u)l?[123]n?$/.test(key) || /^[vu](?:12|23|31)$/.test(key) || /^l[123]n?v$/.test(key) || /^(?:voltage|volts|vavg|avgv|avgvoltage|voltageavg|averagevoltage|vll|vln|vllavg|vlnavg)(?:l?[123]n?|v)?$/.test(key); }
   function seriesCols(raw) { // auto-detect -> { ts, total:{idx,unit}, phases:[{n,idx,unit}], kva:{idx,unit}, pf }
-    const c = { ts: -1, total: null, phases: [], kva: null, pf: -1 };
-    raw.forEach((h, idx) => { const { key, bu } = seriesHeader(h), unitOf = imp => (bu === "w" || bu === "mw") ? "w" : bu === "kw" ? "kw" : imp;
+    const c = { ts: -1, total: null, phases: [], kva: null, pf: -1, volts: [] };
+    raw.forEach((h, idx) => { if (isVoltHeader(h)) { c.volts.push(idx); return; } const { key, bu } = seriesHeader(h), unitOf = imp => (bu === "w" || bu === "mw") ? "w" : bu === "kw" ? "kw" : imp;
       if (c.ts < 0 && S_TS.indexOf(key) >= 0) { c.ts = idx; return; }
       if (Object.prototype.hasOwnProperty.call(S_TOTAL, key)) { const rk = key.indexOf("total") >= 0 ? 0 : 1;
         if (!c.total || rk < c.total.rank) c.total = { idx, unit: unitOf(S_TOTAL[key]), rank: rk }; return; }
@@ -440,7 +444,7 @@
     data.forEach(c => { const tsText = cell(c, cols.ts); if (!tsText) { badRows++; return; }
       const ph = cols.phases.map(p => num(cell(c, p.idx))), tot = cols.total ? num(cell(c, cols.total.idx)) : NaN, haveTot = isFinite(tot);
       const sum = ph.length && ph.every(isFinite) ? ph.reduce((a, b) => a + b, 0) : NaN;
-      recs.push({ ts: tsText, tot: haveTot ? tot : NaN, sum, ph, kva: cols.kva ? num(cell(c, cols.kva.idx)) : NaN, pf: cols.pf >= 0 ? num(cell(c, cols.pf)) : NaN, kw: haveTot ? tot : sum }); });
+      recs.push({ ts: tsText, v: cols.volts.map(i => num(cell(c, i))), tot: haveTot ? tot : NaN, sum, ph, kva: cols.kva ? num(cell(c, cols.kva.idx)) : NaN, pf: cols.pf >= 0 ? num(cell(c, cols.pf)) : NaN, kw: haveTot ? tot : sum }); });
     if (!cols.total && cols.phases.length) warnings.push("No total power column: summed " + cols.phases.length + " per-phase column(s) (" + cols.phases.map(p => raw[p.idx]).join(", ") + ")." + (cols.phases.length < 3 ? " Fewer than 3 phases found, so the sum may be low." : ""));
     // (1) watts -> kW
     const vals = recs.map(r => r.kw).filter(isFinite), med = vals.length ? median(vals) : 0, hdrUnit = cols.total ? cols.total.unit : (cols.phases.some(p => p.unit === "w") ? "w" : cols.phases.every(p => p.unit === "kw") ? "kw" : null);
@@ -450,7 +454,7 @@
     else if (hdrUnit === "kw") { if (med > 5000 && opts.nameplate && opts.nameplate < 1000) warnings.push("Median reading is " + Math.round(med) + " but the header says kW, and the nameplate is only " + opts.nameplate + " kW. If the values are watts, choose W in the column mapping."); }
     else if (med > 5000 && opts.nameplate && opts.nameplate < 1000) { conv = true; why = "median " + Math.round(med) + " is far above a " + opts.nameplate + " kW nameplate"; }
     if (conv) { res.wattsConverted = true; warnings.push("Power values treated as watts (" + why + "); divided by 1000 to give kW.");
-      recs.forEach(r => { r.kw /= 1000; r.tot /= 1000; r.sum /= 1000; }); }
+      recs.forEach(r => { r.kw /= 1000; r.tot /= 1000; r.sum /= 1000; r.ph = r.ph.map(x => x / 1000); }); }
     const kvaVals = recs.map(r => r.kva).filter(isFinite);
     if (cols.kva && kvaVals.length && (cols.kva.unit === "va" || (conv && median(kvaVals) > 5000))) recs.forEach(r => { r.kva /= 1000; });
     // timestamps -> series points
@@ -492,7 +496,9 @@
     if (bad.pfm.length) warnings.push("Power factor differs from kW/kVA by more than 0.02 in " + bad.pfm.length + " row(s)" + first(bad.pfm) + ".");
     if (opts.nameplate && max > 1.5 * opts.nameplate) warnings.push("Peak " + max.toFixed(0) + " kW is above 1.5x the furnace nameplate; check units (kW, not W). Values are not clipped.");
     if (anyDated) { const now = opts.now ? new Date(opts.now) : new Date(), nowMin = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes()) / 60000;
-      const fut = pts.filter(pt => pt.iso && pt.t > nowMin + 1); if (fut.length) warnings.push("Timestamps are in the future: check the instrument clock (" + fut.length + " row(s), latest " + new Date(fut[fut.length - 1].t * 60000).toISOString().slice(0, 16).replace("T", " ") + ")."); }
+      const fut = pts.filter(pt => pt.iso && pt.t > nowMin + 1); res.future = fut.length; if (fut.length) warnings.push("Timestamps are in the future: check the instrument clock (" + fut.length + " row(s), latest " + new Date(fut[fut.length - 1].t * 60000).toISOString().slice(0, 16).replace("T", " ") + ")."); }
+    res.mask = seenM; res.dated = anyDated; res.voltColumns = cols.volts.map(i => raw[i]); res.future = res.future || 0;
+    res.samples = pts.map(pt => ({ i: Math.round(pt.t) - t0, kw: pt.kw, tot: pt.r.tot, ph: pt.r.ph, kva: pt.r.kva, pf: pt.r.pf, v: pt.r.v }));
     res.p = p; res.t0 = ((t0 % 1440) + 1440) % 1440; res.n = pts.length; res.missing = missing; res.max = max; return res;
   }
   const defaultMeltThreshold = nameplateKw => (nameplateKw < 1000 ? 100 : 200);
@@ -513,7 +519,7 @@
       if (best >= 0) used.add(best); return best; });
   }
   function seriesReceipts(p, heats, ef) { // heats: [{id,start,end,s,e,tonnes}] -> {chain, rows}
-    const hs = heats.map(h => ({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) }));
+    const hs = heats.map(h => ({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) }));
     const chain = buildChain(hs); let prev = ZERO;
     const rows = hs.map((h, n) => { const r = receiptFromReadings(h, prev, { ef }, null); prev = chain[n].hash; return Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes }, r); });
     return { chain, rows };
@@ -522,6 +528,150 @@
     const pairs = []; rows.forEach((r, i) => { const j = matchIdx[i]; if (j == null || j < 0) return; const L = logRows[j];
       pairs.push({ id: r.id, meter: r.kwh, log: L.kwh, pct: 100 * (r.kwh - L.kwh) / L.kwh }); });
     return { pairs, mad: pairs.length ? pairs.reduce((a, x) => a + Math.abs(x.pct), 0) / pairs.length : NaN };
+  }
+
+  // ---- data checks: read-only integrity checks of a meter series against a heat log with panel-meter kWh. Nothing is edited. ----
+  const hasPanelReadings = log => !!(log && log.rows && log.rows.some(r => r.meterBefore != null && r.meterAfter != null));
+  // ps: parseSeries result; log: parseHeatLog result; opts: { rated (kW), capacity (t), vnom (V), dayOffset (days) }
+  function dataChecks(ps, log, opts) {
+    const rated = +opts.rated, capacity = +opts.capacity, vnom = +opts.vnom, off = (+opts.dayOffset || 0) * 1440;
+    const rank = { PASS: 0, WARN: 1, FAIL: 2 }, checks = [], n1 = x => Number(x).toFixed(1), n2 = x => Number(x).toFixed(2);
+    const check = (n, title) => { const c = { n, title, status: "PASS", messages: [] }; checks.push(c);
+      c.say = (status, msg) => { if (rank[status] > rank[c.status]) c.status = status; c.messages.push(status + ": " + msg); }; return c; };
+    const p = ps.p, len = p.length, mask = ps.mask, S = ps.samples, rows = log.rows;
+    const win = r => ({ a: r.start + off - ps.t0, b: r.tap + off - ps.t0 }), inside = w => w.a >= 0 && w.b <= len && w.b > w.a;
+    const kwhOf = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += p[i]; return s / 60; };
+    const clk = m => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
+    const haveRated = rated > 0;
+    // 1. per-heat reconciliation
+    const c1 = check(1, "Per-heat reconciliation (series kWh vs panel kWh)"), heats = [], ratios = [];
+    rows.forEach(r => { const w = win(r), panel = r.meterBefore != null && r.meterAfter != null ? r.meterAfter - r.meterBefore : null;
+      const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: inside(w) ? kwhOf(w.a, w.b) : null, panel, diffPct: null, status: "NOT CHECKED" };
+      if (h.series != null && panel > 0) { h.diffPct = 100 * (h.series - panel) / panel; ratios.push(h.series / panel);
+        const a = Math.abs(h.diffPct); h.status = a > 12 ? "FAIL" : a > 6 ? "WARN" : "PASS"; }
+      heats.push(h); });
+    const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null;
+    const worst = heats.filter(h => h.diffPct != null).sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
+    if (!ratios.length) c1.say("WARN", "no heat could be compared (0 of " + rows.length + "); each needs meter_before, meter_after and a window inside the series.");
+    else {
+      if (count("FAIL")) c1.say("FAIL", count("FAIL") + " heat(s) differ by more than 12% (worst: heat " + worst.heat + " at " + n1(worst.diffPct) + "%).");
+      if (count("WARN")) c1.say("WARN", count("WARN") + " heat(s) differ by more than 6% and up to 12%.");
+      if (count("PASS")) c1.say("PASS", count("PASS") + " of " + ratios.length + " compared heat(s) are within 6%.");
+      if (count("NOT CHECKED")) c1.say("WARN", count("NOT CHECKED") + " heat(s) not compared (threshold: 0).");
+      if (medianRatio < 0.9 || medianRatio > 1.1) c1.say("WARN", "scale or clock problem: median series/panel ratio " + medianRatio.toFixed(3) + " is outside 0.9-1.1.");
+      else c1.say("PASS", "median series/panel ratio " + medianRatio.toFixed(3) + " (range 0.9-1.1).");
+    }
+    // 2. window total
+    const c2 = check(2, "Window total (whole run vs sum of panel differences)");
+    const used = rows.filter(r => r.meterBefore != null && r.meterAfter != null && inside(win(r)));
+    const total = kwhOf(0, len); let peak = 0; for (let i = 0; i < len; i++) if (p[i] > peak) peak = p[i];
+    const inHeat = new Uint8Array(len); rows.forEach(r => { const w = win(r); for (let i = Math.max(0, w.a); i < Math.min(len, w.b); i++) inHeat[i] = 1; });
+    let gapMin = 0; for (let i = 0; i < len; i++) if (!inHeat[i] && mask[i]) gapMin++;
+    let windowTotals = null;
+    if (!used.length) c2.say("WARN", "not checked: 0 heats have panel readings inside the series.");
+    else {
+      const panelSum = used.reduce((a, r) => a + r.meterAfter - r.meterBefore, 0), rest = total - panelSum, avg = gapMin ? rest / (gapMin / 60) : null;
+      windowTotals = { analyzer: total, panel: panelSum, remainder: rest, gapMinutes: gapMin, impliedKw: avg };
+      const head = "analyzer " + n1(total) + " kWh, panel differences " + n1(panelSum) + " kWh, unexplained " + n1(rest) + " kWh over " + gapMin + " inter-heat minute(s)";
+      const limits = "series peak " + n1(peak) + " kW" + (haveRated ? ", rated " + rated + " kW" : "");
+      if (used.length < rows.length) c2.say("WARN", (rows.length - used.length) + " heat(s) left out of the panel sum (no readings or outside the series); threshold 0.");
+      if (avg == null) c2.say("WARN", head + "; no inter-heat minutes, so implied power cannot be computed (needs more than 0).");
+      else if (avg > peak || (haveRated && avg > rated)) c2.say("FAIL", head + " = implied " + n1(avg) + " kW, above the limit (" + limits + ").");
+      else if (rest < -0.06 * panelSum) c2.say("WARN", head + "; analyzer is " + n1(-100 * rest / panelSum) + "% below the panel sum (threshold 6%).");
+      else c2.say("PASS", head + " = implied " + n1(avg) + " kW (" + limits + ").");
+      if (!haveRated) c2.say("WARN", "rated kW not entered (must be above 0); only the series peak was used.");
+    }
+    // per-reading checks: any bad reading is WARN, more than 5% of readings is FAIL
+    const share = (c, bad, of, what) => { if (!of) return; const pc = 100 * bad / of;
+      c.say(bad === 0 ? "PASS" : pc > 5 ? "FAIL" : "WARN", bad + " of " + of + " reading(s) (" + n2(pc) + "%) " + what + (bad ? "; WARN above 0, FAIL above 5% of readings." : "; threshold 0.")); };
+    const tol = x => Math.max(0.01 * Math.abs(x), 0.01), three = s => s.ph.length === 3 && s.ph.every(isFinite);
+    // 3. phase sums
+    const c3 = check(3, "Phase sum (L1+L2+L3 vs total, within 1%)"), s3 = S.filter(s => three(s) && isFinite(s.tot));
+    if (!s3.length) c3.say("WARN", "not checked: needs a total column and 3 phase columns (0 usable readings).");
+    else share(c3, s3.filter(s => { const sum = s.ph[0] + s.ph[1] + s.ph[2]; return Math.abs(s.tot - sum) > tol(Math.max(Math.abs(s.tot), Math.abs(sum))); }).length, s3.length, "differ from the phase sum by more than 1%");
+    // 4. kVA / PF
+    const c4 = check(4, "Apparent power and power factor");
+    const sk = S.filter(s => isFinite(s.kva)), sp = S.filter(s => isFinite(s.pf)), skp = S.filter(s => isFinite(s.kva) && isFinite(s.pf));
+    if (sk.length) share(c4, sk.filter(s => s.kva < s.kw - tol(s.kw)).length, sk.length, "have kVA below kW (1% tolerance)"); else c4.say("WARN", "kVA >= kW not checked: 0 kVA readings.");
+    if (sp.length) share(c4, sp.filter(s => s.pf < 0 || s.pf > 1).length, sp.length, "have power factor outside 0 to 1"); else c4.say("WARN", "power factor not checked: 0 PF readings.");
+    if (skp.length) share(c4, skp.filter(s => Math.abs(s.kva * s.pf - s.kw) > Math.max(0.03 * Math.abs(s.kw), 0.01)).length, skp.length, "have kVA x PF differing from kW by more than 3%");
+    else c4.say("WARN", "kVA x PF vs kW not checked: needs both columns (0 readings).");
+    // 5. rating and voltage
+    const c5 = check(5, "Peak power and supply voltage");
+    if (!haveRated) c5.say("WARN", "peak not checked: rated kW must be above 0.");
+    else c5.say(peak > rated * 1.05 ? "FAIL" : "PASS", "peak " + n1(peak) + " kW vs limit " + n1(rated * 1.05) + " kW (rated " + rated + " kW x 1.05).");
+    const volts = []; S.forEach(s => s.v.forEach(v => { if (isFinite(v)) volts.push(v); }));
+    if (!volts.length) c5.say("WARN", "voltage not checked: 0 voltage readings in the file.");
+    else if (!(vnom > 0)) c5.say("WARN", "voltage not checked: nominal voltage must be above 0.");
+    else { const lo = vnom * 0.9, hi = vnom * 1.1, med = median(volts);
+      share(c5, volts.filter(v => v < lo || v > hi).length, volts.length, "voltage values are outside " + n1(lo) + "-" + n1(hi) + " V (nominal " + vnom + " V +/-10%), median " + n1(med) + " V");
+      if (Math.abs(med - vnom / Math.sqrt(3)) < 0.1 * vnom / Math.sqrt(3)) c5.say("WARN", "median " + n1(med) + " V is close to nominal/1.732 = " + n1(vnom / Math.sqrt(3)) + " V: the file may hold phase-neutral voltage."); }
+    // 6. phase balance
+    const c6 = check(6, "Phase balance"), floor = 0.02 * peak, s6 = S.filter(s => three(s) && s.ph[0] + s.ph[1] + s.ph[2] > floor);
+    let phaseShare = null;
+    if (s6.length < 30) c6.say("WARN", "not checked: " + s6.length + " loaded 3-phase reading(s); needs 30 or more above " + n1(floor) + " kW (2% of peak).");
+    else {
+      const sh = s6.map(s => { const sum = s.ph[0] + s.ph[1] + s.ph[2]; return s.ph.map(x => 100 * x / sum); });
+      const tot = [0, 1, 2].map(k => s6.reduce((a, s) => a + s.ph[k], 0)), all = tot[0] + tot[1] + tot[2]; phaseShare = tot.map(x => 100 * x / all);
+      c6.say("PASS", "energy shares L1 " + n1(phaseShare[0]) + "%, L2 " + n1(phaseShare[1]) + "%, L3 " + n1(phaseShare[2]) + "% over " + s6.length + " loaded reading(s).");
+      [0, 1, 2].forEach(k => { let run = 0, best = 0, prev = -2; s6.forEach((s, j) => { const out = sh[j][k] < 28 || sh[j][k] > 38; run = out ? (s.i - prev === 1 ? run + 1 : 1) : 0; prev = s.i; if (run > best) best = run; });
+        if (best >= 15) c6.say("WARN", "L" + (k + 1) + " share is outside 28-38% for " + best + " consecutive minute(s) (threshold 15)."); });
+      const std = a => { const m = a.reduce((x, y) => x + y, 0) / a.length; return { m, s: Math.sqrt(a.reduce((x, y) => x + (y - m) * (y - m), 0) / a.length) }; };
+      const each = [0, 1, 2].map(k => std(sh.map(x => x[k])).s);
+      if (each.every(s => s < 0.3)) c6.say("WARN", "unnaturally constant split: share std L1 " + n2(each[0]) + ", L2 " + n2(each[1]) + ", L3 " + n2(each[2]) + " percentage points, all below 0.3.");
+      [[0, 1], [0, 2], [1, 2]].forEach(([a, b]) => { const d = std(sh.map(x => x[a] - x[b]));
+        if (d.s < 0.3 && Math.abs(d.m) < 0.3) c6.say("WARN", "unnaturally constant split: L" + (a + 1) + " and L" + (b + 1) + " are near-identical every minute (share difference mean " + n2(d.m) + ", std " + n2(d.s) + " percentage points; threshold 0.3)."); });
+    }
+    // 7. timestamps and coverage
+    const c7 = check(7, "Timestamps and coverage");
+    const spacingBad = ps.step !== 1 || ps.gaps.length || ps.duplicates || ps.skipped;
+    c7.say(spacingBad ? "WARN" : "PASS", "sampling step " + n1(ps.step) + " min (expected 1), " + ps.missing + " missing minute(s) in " + ps.gaps.length + " gap(s), " + ps.duplicates + " duplicate(s), " + ps.skipped + " skipped row(s) (expected 0).");
+    if (!ps.dated) c7.say("WARN", "future dates not checked: the series has clock times only (0 dated readings).");
+    else c7.say(ps.future ? "FAIL" : "PASS", ps.future + " reading(s) later than the current time (threshold 0)" + (ps.future ? ": check the instrument clock." : "."));
+    const outside = rows.filter(r => !inside(win(r)));
+    c7.say(outside.length ? "FAIL" : "PASS", outside.length + " of " + rows.length + " heat(s) fall outside the series (threshold 0)" + (outside.length ? ": heat " + outside.map(r => r.heat).join(", ") + ". Check the day offset and clocks." : "."));
+    const holes = rows.filter(r => { const w = win(r); if (!inside(w)) return false; for (let i = w.a; i < w.b; i++) if (!mask[i]) return true; return false; });
+    if (holes.length) c7.say("WARN", holes.length + " heat(s) contain minutes with no reading, counted as 0 kW (threshold 0): heat " + holes.map(r => r.heat).join(", ") + ".");
+    // 8. heat log consistency
+    const c8 = check(8, "Heat log (panel chain, differences, charge weights)");
+    const missingM = rows.filter(r => r.meterBefore == null || r.meterAfter == null).length;
+    if (missingM) c8.say("WARN", missingM + " row(s) lack meter_before or meter_after (threshold 0).");
+    const neg = (log.skipped || []).filter(s => s.reason === "negative kWh from meters").length, other = (log.skipped || []).length - neg;
+    if (neg) c8.say("FAIL", neg + " row(s) have meter_after below meter_before (threshold 0).");
+    if (other) c8.say("WARN", other + " other row(s) were skipped as unreadable (threshold 0).");
+    let breaks = 0, back = 0, maxJump = 0, mism = 0, nonpos = 0;
+    rows.forEach((r, i) => { if (r.meterBefore == null || r.meterAfter == null) return; const d = r.meterAfter - r.meterBefore;
+      if (d <= 0) nonpos++; if (Math.abs(r.kwh - d) > 1) mism++;
+      const q = rows[i - 1]; if (q && q.meterAfter != null) { const j = r.meterBefore - q.meterAfter; if (Math.abs(j) > Math.abs(maxJump)) maxJump = j; if (j < -1) back++; else if (j > 1) breaks++; } });
+    if (nonpos) c8.say("FAIL", nonpos + " row(s) have meter_after - meter_before of 0 or less (threshold 0).");
+    if (back) c8.say("FAIL", "panel chain runs backwards at " + back + " heat(s) (before is more than 1 kWh below the previous after; largest jump " + n1(maxJump) + " kWh).");
+    if (breaks) c8.say("WARN", "panel chain is not continuous at " + breaks + " heat(s) (gap above 1 kWh; largest " + n1(maxJump) + " kWh).");
+    if (!back && !breaks) c8.say("PASS", "panel chain is continuous (largest jump " + n1(maxJump) + " kWh; threshold 1 kWh).");
+    c8.say(mism ? "WARN" : "PASS", mism + " row(s) have kWh differing from after - before by more than 1 kWh (threshold 0).");
+    const maxT = rows.reduce((a, r) => Math.max(a, r.tonnes), 0);
+    if (!(capacity > 0)) c8.say("WARN", "charge weights not checked: capacity must be above 0 t.");
+    else c8.say(maxT > capacity * 1.2 ? "FAIL" : maxT > capacity * 1.05 ? "WARN" : "PASS", "largest charge " + maxT.toFixed(3) + " t vs capacity " + capacity + " t (WARN above " + (capacity * 1.05).toFixed(3) + " t, FAIL above " + (capacity * 1.2).toFixed(3) + " t).");
+    // 9. idle realism
+    const c9 = check(9, "Idle realism");
+    if (!haveRated) c9.say("WARN", "not checked: rated kW must be above 0.");
+    else {
+      const thr = 0.05 * rated; let seen = 0, idle = 0, gapIdle = 0; for (let i = 0; i < len; i++) { if (!mask[i]) continue; seen++; if (p[i] < thr) { idle++; if (!inHeat[i]) gapIdle++; } }
+      const msg = n1(100 * idle / seen) + "% of minutes are under " + n1(thr) + " kW (5% of rated); gaps between logged heats are " + n1(100 * gapMin / seen) + "% of minutes; " + gapIdle + " of " + gapMin + " gap minute(s) are under the threshold";
+      if (gapMin >= 5 && gapIdle === 0) c9.say("WARN", "power in gaps never drops: " + msg + " (expected more than 0)."); else c9.say("PASS", msg + (gapMin < 5 ? " (fewer than 5 gap minutes, nothing to judge)." : "."));
+    }
+    checks.forEach(c => delete c.say);
+    const verdict = checks.reduce((v, c) => rank[c.status] > rank[v] ? c.status : v, "PASS");
+    return { verdict, checks, heats, medianRatio, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
+  }
+  function checksReportText(R, date) {
+    const f = (x, d) => x == null ? "-" : x.toFixed(d), pad = (s, n) => String(s).padEnd(n);
+    const out = ["HeatLedger data checks" + (date ? " - " + date : ""), "Overall verdict: " + R.verdict,
+      "Inputs: rated " + R.inputs.rated + " kW, capacity " + R.inputs.capacity + " t, nominal voltage " + R.inputs.vnom + " V, heat-log day offset " + R.inputs.dayOffset, ""];
+    R.checks.forEach(c => { out.push("[" + c.status + "] " + c.n + ". " + c.title); c.messages.forEach(m => out.push("    " + m)); });
+    out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("diff %", 9) + "result");
+    R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(f(h.diffPct, 1), 9) + h.status));
+    out.push("Median series/panel ratio: " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
+    return out.join("\n") + "\n";
   }
 
   // ---- printable pilot report (self-contained HTML string: inline CSS, no external requests) ----
@@ -558,6 +708,7 @@
       h += "<h2>Meter series vs heat log (kWh per heat)</h2><div class=g>" + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div><table><tr><th>Heat</th><th>Meter kWh</th><th>Log kWh</th><th>Difference</th></tr>" +
         C.pairs.map(p => "<tr><td>" + esc(p.id) + "</td><td>" + f1(p.meter) + "</td><td>" + f1(p.log) + "</td><td>" + (p.pct >= 0 ? "+" : "") + p.pct.toFixed(1) + "%</td></tr>").join("") + "</table>"; }
     h += "<h2>Anchor</h2><div class=m>Head hash of the receipt chain built from the heat log (post this outside the plant to fix the record in time):</div><div class=h>" + esc(d.anchor) + "</div>";
+    if (d.seriesUnverified) h += '<div class="w">The meter-series receipts are marked UNVERIFIED: data checks failed and the user chose to proceed.</div>';
     if (d.seriesAnchor) h += '<div class="m" style="margin-top:6px">Head hash of the meter-series receipt chain:</div><div class="h">' + esc(d.seriesAnchor) + "</div>";
     h += '<div class="box"><b>Limits</b><ul style="margin:4px 0 0 18px;padding:0"><li>Hashes from a heat log prove the log was not changed afterwards; they do not prove the figures were correct.</li>' +
       "<li>Sample size: " + S.all.n + " heat(s)" + (S.all.n < 20 ? " (small; averages and comparisons are noisy)" : "") + ". Flagged-heat comparisons are observational.</li>" +
@@ -569,5 +720,6 @@
   return { BASE, pyround, pyFloat, multMinute, avgm, meltMin, makeRng, makeDay, baselinePlan, planDP, evaluate, study, summarize,
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
-    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml };
+    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
+    hasPanelReadings, dataChecks, checksReportText };
 });

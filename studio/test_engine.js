@@ -230,6 +230,81 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(!m3.needsMapping && near(m3.p[0], 4.8), "mapping per-phase columns by hand");
   ok(E.parseSeries("").errors.length === 1 && E.parseSeries("timestamp,kw\n10:00,5").errors.length === 1, "empty and short input are errors");
 }
+// ---- data checks. ALL FIXTURES ARE SYNTHETIC: generated here from formulas, no real foundry data. ----
+{
+  const now = new Date(2026, 5, 1);
+  // 6 heats of 40 min at about 450 kW, 10 min of 5 kW before the first and after each heat
+  const make = o => {
+    o = Object.assign({ scale: 1, constant: false }, o);
+    const kw = [], heats = [];
+    const idle = n => { for (let i = 0; i < n; i++) kw.push(5); };
+    idle(10);
+    for (let h = 0; h < 6; h++) { const a = kw.length; for (let i = 0; i < 40; i++) kw.push(450 + 8 * Math.sin(i / 4 + h)); heats.push([a, kw.length]); idle(10); }
+    const hm = m => String(6 + Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const series = ["Timestamp,L1_kW,L2_kW,L3_kW,Total_kW,Total_kVA,Power_Factor,V_L1,V_L2,V_L3"].concat(kw.map((x, i) => {
+      const t = x * o.scale, s1 = o.constant ? 0.335 : 0.333 + 0.008 * Math.sin(i / 7), s2 = o.constant ? 0.333 : 0.333 + 0.008 * Math.sin(i / 5 + 2), v = (415 + 5 * Math.sin(i / 9)).toFixed(1);
+      return ["2026-01-05 " + hm(i) + ":00", (t * s1).toFixed(3), (t * s2).toFixed(3), (t * (1 - s1 - s2)).toFixed(3), t.toFixed(3), (t / 0.92).toFixed(3), 0.92, v, v, v].join(",");
+    })).join("\n");
+    let meter = 1000;
+    const log = ["heat,weight_kg,start,tap,meter_before,meter_after"].concat(heats.map(([a, b], n) => {
+      const e = kw.slice(a, b).reduce((s, x) => s + x, 0) / 60, before = meter; meter = +(meter + e).toFixed(1);
+      return [n + 1, 480, hm(a), hm(b), before.toFixed(1), meter.toFixed(1)].join(",");
+    })).join("\n");
+    return { series, log };
+  };
+  const OPT = { rated: 550, capacity: 0.5, vnom: 415, dayOffset: 0 };
+  const run = (f, opt, when) => { const ps = E.parseSeries(f.series, { nameplate: 550, now: when || now }), log = E.parseHeatLog(f.log); return E.dataChecks(ps, log, Object.assign({}, OPT, opt || {})); };
+  const st = (R, n) => R.checks[n - 1].status, msg = (R, n) => R.checks[n - 1].messages.join(" | ");
+  const show = R => R.checks.filter(c => c.status !== "PASS").map(c => c.n + " " + c.messages.join(" | ")).join(" || ");
+  // (a) clean
+  const clean = make(), A = run(clean);
+  ok(A.verdict === "PASS" && A.checks.length === 9 && A.checks.every(c => c.status === "PASS"), "(a) clean synthetic set passes all 9 checks: " + show(A));
+  ok(A.heats.length === 6 && A.heats.every(h => h.status === "PASS" && Math.abs(h.diffPct) < 0.1) && Math.abs(A.medianRatio - 1) < 0.001, "(a) per-heat table and median ratio " + A.medianRatio);
+  ok(A.checks.every(c => c.messages.length && c.messages.every(m => /\d/.test(m))), "every message states a number");
+  const before = JSON.stringify(E.parseHeatLog(clean.log).rows), psA = E.parseSeries(clean.series, { now }), lgA = E.parseHeatLog(clean.log), sum = Array.from(psA.p).join();
+  E.dataChecks(psA, lgA, OPT);
+  ok(Array.from(psA.p).join() === sum && JSON.stringify(lgA.rows) === before, "checks do not edit the data");
+  // (b) analyzer 1.5x panel
+  const B = run(make({ scale: 1.5 }));
+  ok(B.verdict === "FAIL" && st(B, 1) === "FAIL" && st(B, 2) === "FAIL", "(b) 1.5x analyzer fails checks 1 and 2: " + show(B));
+  ok(/scale or clock problem/.test(msg(B, 1)) && Math.abs(B.medianRatio - 1.5) < 0.01 && B.heats.every(h => h.status === "FAIL"), "(b) systematic ratio flagged");
+  // (c) constant phase split
+  const C = run(make({ constant: true }));
+  ok(st(C, 6) === "WARN" && /unnaturally constant split/.test(msg(C, 6)) && C.verdict === "WARN", "(c) constant split warns check 6: " + show(C));
+  // (d) future timestamps
+  const D = run(clean, null, new Date(2026, 0, 1));
+  ok(D.verdict === "FAIL" && st(D, 7) === "FAIL" && /later than the current time/.test(msg(D, 7)), "(d) future timestamps fail check 7: " + show(D));
+  // individual triggers
+  const edit = (text, row, col, val) => text.split("\n").map((l, i) => { if (i !== row) return l; const c = l.split(","); c[col] = val; return c.join(","); }).join("\n");
+  const ser = f => ({ series: f(clean.series), log: clean.log }), lg = (r, c, v) => ({ series: clean.series, log: edit(clean.log, r, c, v) });
+  ok(st(run(ser(s => edit(s, 20, 1, "300"))), 3) === "WARN", "one bad phase sum warns check 3");
+  ok(st(run(ser(s => edit(s, 20, 5, "100"))), 4) === "WARN", "kVA below kW warns check 4");
+  ok(st(run(ser(s => edit(s, 20, 6, "1.3"))), 4) === "WARN", "PF above 1 warns check 4");
+  ok(st(run(clean, { rated: 400 }), 5) === "FAIL", "peak above rated x 1.05 fails check 5");
+  ok(st(run(clean, { vnom: 480 }), 5) === "FAIL" && /phase-neutral/.test(msg(run(clean, { vnom: 720 }), 5)), "voltage outside 10% and phase-neutral hint");
+  ok(st(run(clean, { dayOffset: 1 }), 7) === "FAIL", "heats outside the series fail check 7");
+  ok(st(run(ser(s => s.split("\n").filter((l, i) => i !== 20).join("\n"))), 7) === "WARN", "a missing minute inside a heat warns check 7");
+  const first = clean.log.split("\n")[2].split(",");
+  ok(st(run(lg(2, 4, (+first[4] + 5).toFixed(1))), 8) === "WARN", "panel chain gap warns check 8");
+  ok(st(run(lg(2, 4, (+first[4] - 5).toFixed(1))), 8) === "FAIL", "panel chain running backwards fails check 8");
+  ok(st(run(clean, { capacity: 0.45 }), 8) === "WARN" && st(run(clean, { capacity: 0.3 }), 8) === "FAIL", "charge weight vs capacity");
+  ok(st(run(clean, { rated: 90 }), 9) === "WARN" && /never drops/.test(msg(run(clean, { rated: 90 }), 9)), "gaps that never drop warn check 9");
+  const plain = run({ series: "timestamp,kw\n" + clean.series.split("\n").slice(1).map(l => { const c = l.split(","); return c[0] + "," + c[4]; }).join("\n"), log: clean.log });
+  ok(plain.verdict === "WARN" && [3, 4, 5, 6].every(n => st(plain, n) === "WARN") && /not checked/.test(msg(plain, 3)), "kW-only file: unavailable checks warn, no fail");
+  ok(!E.hasPanelReadings(E.parseHeatLog("heat,weight_kg,start,tap,kwh\n1,480,06:10,06:50,300")) && E.hasPanelReadings(E.parseHeatLog(clean.log)), "checks apply only with panel readings");
+  // report text
+  const txt = E.checksReportText(B, "2026-01-05");
+  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: 1\.500/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
+  // UNVERIFIED mark lives inside the hashed payload; unmarked payloads are unchanged
+  const h = { id: "H01", start: 1, end: 3, tonnes: 0.5, kw: [1, 2] }, plainPl = E.payload(h, E.ZERO), marked = E.payload(Object.assign({ status: "UNVERIFIED" }, h), E.ZERO);
+  ok(plainPl === '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"prev":"' + E.ZERO + '"}', "payload without status is unchanged");
+  const psB = E.parseSeries(clean.series, { now }), sr = E.seriesReceipts(psB.p, [{ id: "H01", start: 10, end: 50, s: 10, e: 50, tonnes: 0.48, status: "UNVERIFIED" }], 0.71);
+  const anchor = sr.chain[0].hash, det = E.verifyChainDetail(sr.chain, anchor);
+  ok(JSON.parse(marked).status === "UNVERIFIED" && JSON.parse(sr.chain[0].payload).status === "UNVERIFIED" && det.ok && det.heats[0].status === "UNVERIFIED", "UNVERIFIED carried in chain and verifies");
+  const stripped = [{ payload: sr.chain[0].payload.replace(',"status":"UNVERIFIED"', ""), hash: sr.chain[0].hash }];
+  ok(!E.verifyChainDetail(stripped, anchor).ok, "removing the UNVERIFIED mark breaks verification");
+  console.log("data checks verdicts: clean " + A.verdict + ", 1.5x " + B.verdict + ", constant split " + C.verdict + ", future " + D.verdict);
+}
 // study smoke: planner should beat baseline on kWh/t
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);
 console.log("JS study (own RNG): save kWh/t", sm.save_kwh_t.toFixed(1), "hold b/p", sm.b.hold_h_day.toFixed(1), sm.p.hold_h_day.toFixed(1), "late b/p", sm.b.late_min_day.toFixed(1), sm.p.late_min_day.toFixed(1));

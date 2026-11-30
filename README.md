@@ -81,6 +81,24 @@ python heatledger_sim.py     # several minutes; rewrites heatledger_results.json
 python make_replay.py        # renders the replay clip from live_heat_H01.json
 ```
 
+## Data checks
+
+HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log has `meter_before` and `meter_after` (panel-meter kWh), nine read-only checks run on the series before receipts are issued. Each result is PASS, WARN or FAIL, and the overall verdict is the worst one. Nothing edits the data.
+
+| Check | WARN | FAIL |
+|---|---|---|
+| 1. Series kWh over [start, tap) vs panel difference, per heat | over 6%, or median ratio outside 0.9-1.1 ("scale or clock problem") | over 12% |
+| 2. Whole-run kWh minus sum of panel differences, as average kW between heats | series more than 6% below the panel sum | above rated kW or the series peak |
+| 3. L1+L2+L3 vs total, within 1% | any reading | over 5% of readings |
+| 4. kVA >= kW, PF 0 to 1, kVA x PF vs kW within 3% | any reading | over 5% of readings |
+| 5. Peak <= rated x 1.05; voltage within 10% of nominal | any voltage reading outside | peak above limit, or over 5% of voltage readings |
+| 6. Phase balance | a share outside 28-38% for 15 minutes or more, or a split that barely moves (std under 0.3 points) | none |
+| 7. 1-minute spacing, no future dates, heats inside the series | gaps, duplicates, other steps, holes inside a heat | future timestamps, heat outside the series |
+| 8. Panel chain continuous, kWh = after - before, charge vs capacity | gap over 1 kWh, mismatch, charge over 105% | chain runs backwards, difference of 0 or less, charge over 120% |
+| 9. Minutes under 5% of rated vs gaps between heats | power never drops in the gaps | none |
+
+A check that cannot run (missing column or input) reports WARN. A FAIL verdict disables "Issue receipts" until you tick "I understand, proceed"; the receipts then carry `"status":"UNVERIFIED"` inside the hashed payload, and the verifier shows it. "Download checks report" saves a plain-text copy. A PASS means the two sources agree with each other, not that either meter is calibrated. The thresholds are working choices, not a standard.
+
 ## Field evidence (foundry-reported, anonymised, unaudited)
 
 One plant, 14 heats. A 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t; its shift log of 14 consecutive heats averages 663 kWh/t (range 610-782). Notes from five buyer and compliance conversations all wanted heat- or batch-level energy and carbon data; four named a modest premium in mixed units. The raw notes are withheld to protect the foundry's anonymity, and the log does not validate the simulator.

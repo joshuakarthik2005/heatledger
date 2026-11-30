@@ -143,6 +143,30 @@
     $("detTbl").innerHTML = "<table><tr><th>#</th><th>Window</th><th>Min</th><th>kWh detected</th><th>Melt kWh</th><th>Hold kW</th><th>Log heat</th><th>Tonnes</th></tr>" + S.desc.map((d, i) => "<tr><td>" + (i + 1) + "</td><td>" + abs(d.start) + "–" + abs(d.end) + "</td><td>" + (d.end - d.start) + "</td><td>" + f1(d.kwhDet) + "</td><td>" + f1(d.meltKwh) + "</td><td>" + (d.holdKw == null ? "–" : f1(d.holdKw)) +
       "</td><td>" + (S.match[i] >= 0 && L ? esc(L[S.match[i]].heat) : "–") + '</td><td><input class="tn" type="number" step="0.01" min="0" data-i="' + i + '" value="' + (S.tonnes[i] > 0 ? +S.tonnes[i].toFixed(3) : "") + '"></td></tr>').join("") + "</table>";
   }
+  // --- data checks (only when the heat log carries panel-meter readings); read-only, gates "Issue receipts" on FAIL ---
+  let lastPs = null, CHK = null;
+  const pill = s => '<span class="pill ' + (s === "PASS" ? "ok" : s === "FAIL" ? "bad" : "") + '">' + s + "</span>";
+  function runChecks() {
+    const prev = CHK, card = $("chkCard"), P = lastPs ? parseLog() : null; CHK = null; $("issue").disabled = false;
+    if (!lastPs) { card.style.display = "none"; return; }
+    card.style.display = "block";
+    if (!E.hasPanelReadings(P)) { $("chkBody").style.display = "none"; $("ack").checked = false; $("chkNote").textContent = "Data checks have not run: load a heat log with meter_before and meter_after columns in the Heat log CSV mode."; return; }
+    const R = E.dataChecks(lastPs, P, { rated: +$("np").value, capacity: +$("cap").value, vnom: +$("vnom").value, dayOffset: +$("dayOff").value || 0 }), text = E.checksReportText(R);
+    CHK = { R, text };
+    if (!prev || prev.text !== text) { // results changed: withdraw any earlier acknowledgement and receipts
+      $("ack").checked = false; $("recCard").style.display = "none"; issuedCtx = null; if (SER) SER.issued = null; }
+    $("chkNote").textContent = "These checks read the data and never change it."; $("chkBody").style.display = "block";
+    $("chkVerdict").innerHTML = "Overall: " + pill(R.verdict);
+    $("chkList").innerHTML = R.checks.map(c => "<p>" + pill(c.status) + " <b>" + c.n + ". " + esc(c.title) + "</b><br>" + c.messages.map(m => '<span class="mut">' + esc(m) + "</span>").join("<br>") + "</p>").join("");
+    const v = (x, d) => x == null ? "–" : x.toFixed(d);
+    $("chkTbl").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>Series kWh</th><th>Panel kWh</th><th>Difference %</th><th>Result</th></tr>" + R.heats.map(h => "<tr><td>" + esc(h.heat) + "</td><td>" + h.start + "–" + h.tap + "</td><td>" + v(h.series, 1) + "</td><td>" + v(h.panel, 1) + "</td><td>" + v(h.diffPct, 1) + "</td><td>" + h.status + "</td></tr>").join("") + "</table><p class=mut>Median series/panel ratio: " + v(R.medianRatio, 3) + "</p>";
+    $("ackRow").style.display = R.verdict === "FAIL" ? "block" : "none";
+    $("issue").disabled = R.verdict === "FAIL" && !$("ack").checked;
+  }
+  $("ack").onchange = () => { $("issue").disabled = !!CHK && CHK.R.verdict === "FAIL" && !$("ack").checked; if (!$("ack").checked) { $("recCard").style.display = "none"; issuedCtx = null; if (SER) SER.issued = null; } };
+  ["np", "cap", "vnom", "dayOff"].forEach(id => $(id).addEventListener("input", runChecks));
+  document.querySelector('#modes button[data-m="mSer"]').addEventListener("click", runChecks);
+  $("chkDl").onclick = () => { if (!CHK) return; const d = new Date(); download("heatledger_checks.txt", E.checksReportText(CHK.R, d.toISOString().slice(0, 10)), "text/plain"); };
   let serMap = null; const SFIELDS = [["ts", "Timestamp", 1], ["kw", "Total power", 1], ["l1", "Phase 1 power", 0], ["l2", "Phase 2 power", 0], ["l3", "Phase 3 power", 0], ["kva", "kVA", 0], ["pf", "Power factor", 0]];
   function sMapUi(P) {
     const opt = f => '<option value="">— none —</option>' + P.headers.map(h => '<option' + (P.mapping[f] === h ? " selected" : "") + ' value="' + esc(h) + '">' + esc(h) + "</option>").join("");
@@ -158,8 +182,10 @@
     if (serMap && ps.sig === serMap.sig) ps = E.parseSeries(txt, { nameplate: np, now: new Date(), map: serMap.map, unit: serMap.unit }); else serMap = null;
     const he = +$("he").value, mt = +$("mt").value;
     $("detCard").style.display = "none"; $("recCard").style.display = "none"; SER = null; $("sMapBox").innerHTML = "";
+    lastPs = null; runChecks();
     if (ps.needsMapping) { $("sWarn").innerHTML = ps.warnings.map(w => '<div class="warn">' + esc(w) + "</div>").join(""); $("sMapBox").innerHTML = sMapUi(ps); return; }
     const w = ps.warnings.slice(); if (ps.errors.length) { warnBox("sWarn", ps.errors.concat(w)); return; }
+    lastPs = ps; runChecks();
     if (mt <= 1.2 * he) w.push("Melt threshold (" + mt + " kW) is close to the holding-power estimate (" + he + " kW): holding periods may be detected as melts. Lower the holding estimate or raise the threshold if you see false heats.");
     const det = E.detectClean(ps.p, he, mt), desc = E.describeDetected(ps.p, det, mt, ps.t0);
     w.push(ps.n + " readings (" + (ps.step === 1 ? "1-minute" : ps.step + "-minute") + ") spanning " + Math.round(ps.p.length / 60 * 10) / 10 + " h; " + desc.length + " heat(s) detected at melt threshold " + mt + " kW.");
@@ -172,17 +198,20 @@
   $("detTbl").oninput = ev => { const i = ev.target.dataset && ev.target.dataset.i; if (i != null && SER) SER.tonnes[+i] = parseFloat(ev.target.value); };
   $("matchBtn").onclick = () => { if (!SER) return; const P = parseLog();
     if (!P.rows.length) { $("matchNote").textContent = "No valid heat log loaded. Paste one in the “Heat log CSV” mode first (or use the synthetic sample series, which also loads a synthetic log)."; return; }
-    const mi = E.matchLog(SER.desc, P.rows, +$("dayOff").value || 0); SER.log = P.rows; SER.match = mi;
+    const mi = E.matchLog(SER.desc, P.rows, +$("dayOff").value || 0); SER.log = P.rows; SER.match = mi; runChecks();
     mi.forEach((j, i) => { if (j >= 0) SER.tonnes[i] = P.rows[j].tonnes; });
     $("matchNote").textContent = "Matched " + mi.filter(j => j >= 0).length + " of " + SER.desc.length + " detected heats to " + P.rows.length + " log rows by time overlap. Check the table; edit tonnes if a match is wrong."; renderDet(); };
   let issuedCtx = null;
-  $("issue").onclick = () => { if (!SER) return; const ef = +$("ef2").value, idx = [];
+  $("issue").onclick = () => { if (!SER) return; runChecks();
+    const failed = !!CHK && CHK.R.verdict === "FAIL";
+    if (failed && !$("ack").checked) { $("matchNote").textContent = "Data checks FAILED. Review them above, or tick “I understand, proceed” to issue receipts marked UNVERIFIED."; return; }
+    const ef = +$("ef2").value, idx = [];
     SER.desc.forEach((d, i) => { if (SER.tonnes[i] > 0) idx.push(i); });
     if (!idx.length) { $("matchNote").textContent = "Enter tonnes for at least one heat (or match to a heat log) first."; return; }
-    const heats = idx.map((i, n) => { const d = SER.desc[i]; return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3) }; });
-    const R = E.seriesReceipts(SER.ps.p, heats, ef); SER.issued = { R, idx }; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
-    $("recCard").style.display = "block"; $("expNote2").textContent = "";
-    $("sRec").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + r.kwh + "</td><td>" + r.kwh_per_t + "</td><td>" + r.kgco2e_per_t + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
+    const heats = idx.map((i, n) => { const d = SER.desc[i]; return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3), status: failed ? "UNVERIFIED" : undefined }; });
+    const R = E.seriesReceipts(SER.ps.p, heats, ef); SER.issued = { R, idx, unverified: failed }; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
+    $("recCard").style.display = "block"; $("expNote2").textContent = failed ? "UNVERIFIED: data checks failed; every payload in this chain carries status UNVERIFIED." : "";
+    $("sRec").innerHTML = (failed ? '<div class="warn"><b>UNVERIFIED.</b> Data checks failed; these receipts are marked UNVERIFIED.</div>' : "") + "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + r.kwh + "</td><td>" + r.kwh_per_t + "</td><td>" + r.kgco2e_per_t + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
     // side-by-side vs heat log
     if (SER.log && idx.some(i => SER.match[i] >= 0)) { const C = E.compareLog(R.rows, SER.log, idx.map(i => SER.match[i])); SER.issued.C = C;
       $("cmpBox").innerHTML = '<h2 style="margin-top:14px">Meter series vs heat log (kWh per heat)</h2><div class="row">' + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div>" +
@@ -233,7 +262,7 @@
     const data = { date: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), source: $("srcLabel").value || "user-supplied heat log, unaudited", ef,
       efSource: ef === 0.71 ? "CEA FY2024-25 v21 grid factor (provisional)" : "user-entered value (the default 0.710 is the CEA FY2024-25 v21 grid factor, provisional)",
       stats: E.logStats(lastRows, ef), rows: lastRows, hasGrade: lastRows.some(r => r.grade), hasRemarks: lastRows.some(r => r.remarks), anchor: lastRows[lastRows.length - 1].full,
-      calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null,
+      calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null, seriesUnverified: !!(I && I.unverified),
       seriesInfo: I ? SER.ps.n + " readings, " + (SER.ps.step === 1 ? "1-minute" : SER.ps.step + "-minute") + ", " + (SER.ps.p.length / 60).toFixed(1) + " h; nameplate " + $("np").value + " kW, melt threshold " + SER.mt + " kW, holding estimate " + $("he").value + " kW; " + I.R.rows.length + " heats receipted" : "" };
     const w = window.open("", "_blank");
     if (!w) { note.textContent = "The browser blocked the new window. Allow pop-ups for this page and try again."; return; }
