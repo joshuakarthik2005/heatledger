@@ -125,10 +125,11 @@
       P.skipped.map(s => "<div class=mut>line " + s.line + ": " + s.reason + "</div>").join(""); return; }
     let prev = E.ZERO; const hasGrade = P.rows.some(r => r.grade), hasRem = P.rows.some(r => r.remarks), hasHold = P.rows.some(r => r.hold != null);
     const good = P.rows.map((r, n) => { const dur = r.tap - r.start, cost = tar * r.kwh * E.avgm(r.start % 1440, r.start % 1440 + Math.min(dur, 2880));
-      const pl = E.payload({ id: hid(n + 1), start: r.start, end: r.tap, tonnes: r.tonnes, kw: [r.kwh], ef, ef_label: set.efLabel, unc: set.unc }, prev), hash = E.sha256(pl);
+      const date = E.dayDate($("fpDate").value, r.start); // a heat log keeps clock times only, so the date is the one entered
+      const pl = E.payload({ id: hid(n + 1), start: r.start, end: r.tap, tonnes: r.tonnes, kw: [r.kwh], date, grade: r.grade, ef, ef_label: set.efLabel, unc: set.unc }, prev), hash = E.sha256(pl);
       // a heat log has no power readings, so the heat's average kW stands in for the kW at its start and end
       const avgKw = dur > 0 ? r.kwh / (dur / 60) : 0, unc = E.uncertainty({ kwh: r.kwh, tonnes: r.tonnes, startKw: avgKw, endKw: avgKw }, set.unc, ef);
-      const g = Object.assign({}, r, { unc, rsT: cost / r.tonnes, hash: hash.slice(0, 12), full: hash, prev: prev.slice(0, 12) }); prev = hash; return g; });
+      const g = Object.assign({}, r, { date, unc, rsT: cost / r.tonnes, hash: hash.slice(0, 12), full: hash, prev: prev.slice(0, 12) }); prev = hash; return g; });
     lastRows = good; const S = E.logStats(good, ef); lastStats = S;
     const sk = P.skipped.length ? " (" + P.skipped.length + " rows skipped)" : "";
     $("sumTiles").innerHTML = tile(good.length, "heats read" + sk) + tile(S.all.tonnes.toFixed(2) + " t", "total metal") + tile(Math.round(S.all.kwh_t) + " kWh/t", "weighted average (range " + Math.round(S.min) + "–" + Math.round(S.max) + ")") + tile(Math.round(S.all.kg_t) + " kgCO₂e/t", "at " + ef + " tCO₂/MWh");
@@ -173,7 +174,7 @@
     $("chkVerdict").innerHTML = "Overall: " + pill(R.verdict);
     $("chkList").innerHTML = R.checks.map(c => "<p>" + pill(c.status) + " <b>" + c.n + ". " + esc(c.title) + "</b><br>" + c.messages.map(m => '<span class="mut">' + esc(m) + "</span>").join("<br>") + "</p>").join("");
     const v = (x, d) => x == null ? "–" : x.toFixed(d);
-    $("chkTbl").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>Series kWh</th><th>Panel kWh</th><th>Shift min</th><th>Jitter min</th><th>Difference %</th><th>Result</th></tr>" + R.heats.map(h => "<tr><td>" + esc(h.heat) + "</td><td>" + h.start + "–" + h.tap + "</td><td>" + v(h.series, 1) + "</td><td>" + v(h.panel, 1) + "</td><td>" + (h.shift == null ? "–" : (h.shift > 0 ? "+" : "") + h.shift) + "</td><td>" + (h.jitter == null ? "–" : (h.jitter > 0 ? "+" : "") + h.jitter) + "</td><td>" + v(h.diffPct, 1) + "</td><td>" + h.status + "</td></tr>").join("") + "</table><p class=mut>Common shift: " + (R.commonShift == null ? "–" : (R.commonShift > 0 ? "+" : "") + R.commonShift) + " min · median series/panel ratio before any shift " + v(R.medianRatio0, 3) + ", after the fit " + v(R.medianRatio, 3) + "</p>";
+    $("chkTbl").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>Series kWh</th><th>Panel kWh</th><th>Shift min</th><th>Jitter min</th><th>Difference %</th><th>Result</th></tr>" + R.heats.map(h => "<tr><td>" + esc(h.heat) + "</td><td>" + h.start + "–" + h.tap + "</td><td>" + v(h.series, 1) + "</td><td>" + v(h.panel, 1) + "</td><td>" + (h.shift == null ? "–" : (h.shift > 0 ? "+" : "") + h.shift) + "</td><td>" + (h.jitter == null ? "–" : (h.jitter > 0 ? "+" : "") + h.jitter) + "</td><td>" + v(h.diffPct, 1) + "</td><td>" + h.status + "</td></tr>").join("") + "</table><p class=mut>Common shift: " + (R.commonShift == null ? "–" : (R.commonShift > 0 ? "+" : "") + R.commonShift) + " min · median series/panel ratio before any shift " + v(R.medianRatio0, 3) + ", after common shift " + v(R.medianRatioCommon, 3) + ", after per-heat fit " + v(R.medianRatio, 3) + "</p>";
     $("ackRow").style.display = R.verdict === "FAIL" ? "block" : "none";
     $("issue").disabled = R.verdict === "FAIL" && !$("ack").checked;
   }
@@ -223,11 +224,12 @@
     if (set.error) { $("matchNote").textContent = set.error + " No receipts until this is fixed (Receipt settings, above)."; return; }
     SER.desc.forEach((d, i) => { if (SER.tonnes[i] > 0) idx.push(i); });
     if (!idx.length) { $("matchNote").textContent = "Enter tonnes for at least one heat (or match to a heat log) first."; return; }
-    const heats = idx.map((i, n) => { const d = SER.desc[i]; return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3), status: failed ? "UNVERIFIED" : undefined }; });
+    const logRow = i => SER.log && SER.match[i] >= 0 ? SER.log[SER.match[i]] : null;
+    const dateOf = m => SER.ps.startAbs == null ? E.dayDate($("fpDate").value, m) : new Date((SER.ps.startAbs - SER.ps.t0 + m) * 60000).toISOString().slice(0, 10);
+    const heats = idx.map((i, n) => { const d = SER.desc[i], row = logRow(i); return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3), status: failed ? "UNVERIFIED" : undefined, date: dateOf(d.start), grade: row ? row.grade : "" }; });
     const R = E.seriesReceipts(SER.ps.p, heats, ef, { efLabel: set.efLabel, unc: set.unc }); // captured at issue time, so a later re-match or edit cannot change what an export says about these receipts
-    const fp = { verdict: CHK ? CHK.R.verdict : "NOT RUN", rows: R.rows.map((r, n) => { const i = idx[n], row = SER.log && SER.match[i] >= 0 ? SER.log[SER.match[i]] : null;
-      return { id: r.id, heatNo: row ? row.heat : "", grade: row ? row.grade : "", tonnes: r.tonnes, kwh: r.kwh, perT: r.kwh_per_t, kgPerT: r.kgco2e_per_t, u: r.unc, unverified: failed, hash: R.chain[n].hash, start: r.start,
-        date: SER.ps.startAbs == null ? "" : new Date((SER.ps.startAbs - SER.ps.t0 + r.start) * 60000).toISOString().slice(0, 10) }; }) };
+    const fp = { verdict: CHK ? CHK.R.verdict : "NOT RUN", rows: R.rows.map((r, n) => { const row = logRow(idx[n]);
+      return { id: r.id, heatNo: row ? row.heat : "", grade: heats[n].grade, tonnes: r.tonnes, kwh: r.kwh, perT: r.kwh_per_t, kgPerT: r.kgco2e_per_t, u: r.unc, unverified: failed, hash: R.chain[n].hash, date: heats[n].date }; }) };
     SER.issued = { R, idx, unverified: failed, set, fp }; $("matchNote").textContent = ""; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
     $("recCard").style.display = "block"; $("expNote2").textContent = failed ? "UNVERIFIED: data checks failed; every payload in this chain carries status UNVERIFIED." : "";
     $("sRec").innerHTML = (failed ? '<div class="warn"><b>UNVERIFIED.</b> Data checks failed; these receipts are marked UNVERIFIED.</div>' : "") + "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + pm(r.kwh, r.unc.kwh) + "</td><td>" + pm(r.kwh_per_t, r.unc.kwh_per_t) + "</td><td>" + pm(r.kgco2e_per_t, r.unc.kgco2e_per_t) + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
@@ -249,7 +251,7 @@
     if (SER && SER.issued) { $("recCard").style.display = "none"; issuedCtx = null; SER.issued = null; $("matchNote").textContent = "Receipt settings changed: issue the receipts again."; }
     if ($("outCard").style.display !== "none") calc();
   }
-  ["efSel", "efVal", "efSrc", "uMeter", "uCt", "uBnd", "uKg"].forEach(id => $(id).addEventListener("input", settingsChanged));
+  ["efSel", "efVal", "efSrc", "uMeter", "uCt", "uBnd", "uKg", "fpDate"].forEach(id => $(id).addEventListener("input", settingsChanged));
   $("efSel").addEventListener("change", settingsChanged);
 
   // --- shared export / copy ---
@@ -285,11 +287,10 @@
 
   // --- product footprint export (CSV / JSON) ---
   function footprintOf(kind) { // -> {method, csv, json} or null when there are no receipts of that kind
-    const day0 = $("fpDate").value, dated = r => Object.assign({}, r, { date: r.date || E.dayDate(day0, r.start) });
     let x = null;
-    if (kind === "meter series") { const I = SER && SER.issued; if (I) x = { verdict: I.fp.verdict, set: I.set, head: I.R.chain[I.R.chain.length - 1].hash, rows: I.fp.rows.map(dated) }; }
+    if (kind === "meter series") { const I = SER && SER.issued; if (I) x = { verdict: I.fp.verdict, set: I.set, head: I.R.chain[I.R.chain.length - 1].hash, rows: I.fp.rows }; }
     else if (lastRows.length) x = { verdict: "NOT RUN", set: lastSet, head: lastRows[lastRows.length - 1].full, // data checks run on a meter series only
-      rows: lastRows.map((g, n) => dated({ id: hid(n + 1), heatNo: g.heat, grade: g.grade, tonnes: g.tonnes, kwh: g.kwh, perT: g.perT, kgPerT: g.perT * lastSet.ef, u: g.unc, unverified: false, hash: g.full, start: g.start })) };
+      rows: lastRows.map((g, n) => ({ id: hid(n + 1), heatNo: g.heat, date: g.date, grade: g.grade, tonnes: g.tonnes, kwh: g.kwh, perT: g.perT, kgPerT: g.perT * lastSet.ef, u: g.unc, unverified: false, hash: g.full })) };
     if (!x) return null;
     return Object.assign({ method: kind, rows: x.rows }, E.footprint({ method: kind, verdict: x.verdict, ef: x.set.ef, efLabel: x.set.efLabel, unc: x.set.unc, head: x.head, rows: x.rows }));
   }
@@ -297,7 +298,7 @@
     const kind = $("mSer").style.display !== "none" ? "meter series" : "heat log", f = footprintOf(kind);
     if (!f) { $("fpNote").textContent = kind === "meter series" ? "Issue meter-series receipts first." : "Compute receipts from a heat log first."; return; }
     download("heatledger_footprint_" + kind.replace(/ /g, "_") + "." + ext, f[ext], mime);
-    $("fpNote").textContent = "Exported " + f.rows.length + " heat(s), method: " + kind + (f.rows.some(r => !r.date) ? ". Dates are blank: enter the date of the first day to fill them." : ".");
+    $("fpNote").textContent = "Exported " + f.rows.length + " heat(s), method: " + kind + (f.rows.some(r => !r.date) ? ". Dates are blank: enter the date of the first day in Receipt settings, then compute or issue again." : ".");
   };
   $("fpCsv").onclick = fpExport("csv", "text/csv"); $("fpJson").onclick = fpExport("json", "application/json");
 

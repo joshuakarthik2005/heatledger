@@ -34,8 +34,9 @@
     const has = r.heats.some(h => h.unc || h.ef != null), wrap = ' style="white-space:normal;text-align:left;min-width:220px"';
     const inputs = h => (h.ef != null ? "Factor " + esc(h.ef) + " tCO₂/MWh, " + esc(h.efLabel) : "no factor recorded") +
       (h.unc ? "<br>Meter " + esc(h.unc.meter_pct) + "%, CT " + esc(h.unc.ct_pct) + "%, boundary " + esc(h.unc.boundary_min) + " min, weight " + esc(h.unc.weight_kg) + " kg" : "");
-    $("tbl").innerHTML = "<table><tr><th>#</th><th>Heat</th><th>Window</th><th>t</th><th>kWh (from readings)</th><th>Hash</th><th>Result</th>" + (has ? "<th" + wrap + ">Factor and uncertainty inputs (as recorded)</th>" : "") + "</tr>" + r.heats.map(h =>
-      "<tr><td>" + h.n + "</td><td>" + esc(h.id) + (h.status ? ' <span class="pill bad">' + esc(h.status) + "</span>" : "") + "</td><td>" + (typeof h.start === "number" && typeof h.end === "number" ? clock(h.start) + "–" + clock(h.end) : "–") + "</td><td>" + (h.tonnes == null ? "–" : esc(h.tonnes)) +
+    const hasDate = r.heats.some(h => h.date), hasGrade = r.heats.some(h => h.grade);
+    $("tbl").innerHTML = "<table><tr><th>#</th><th>Heat</th>" + (hasDate ? "<th>Date</th>" : "") + (hasGrade ? "<th>Grade</th>" : "") + "<th>Window</th><th>t</th><th>kWh (from readings)</th><th>Hash</th><th>Result</th>" + (has ? "<th" + wrap + ">Factor and uncertainty inputs (as recorded)</th>" : "") + "</tr>" + r.heats.map(h =>
+      "<tr><td>" + h.n + "</td><td>" + esc(h.id) + (h.status ? ' <span class="pill bad">' + esc(h.status) + "</span>" : "") + "</td>" + (hasDate ? "<td>" + (h.date ? esc(h.date) : "–") + "</td>" : "") + (hasGrade ? "<td>" + (h.grade ? esc(h.grade) : "–") + "</td>" : "") + "<td>" + (typeof h.start === "number" && typeof h.end === "number" ? clock(h.start) + "–" + clock(h.end) : "–") + "</td><td>" + (h.tonnes == null ? "–" : esc(h.tonnes)) +
       "</td><td>" + (h.kwh == null ? "–" : h.kwh.toFixed(1)) + "</td><td class=hash>" + esc(String(h.hash).slice(0, 12)) + "</td><td>" +
       (h.ok ? '<span class="pill ok">OK</span>' : '<span class="pill bad">FAIL</span> <span class="mut">' + esc(h.reason) + "</span>") + "</td>" + (has ? "<td" + wrap + ">" + inputs(h) + "</td>" : "") + "</tr>").join("") + "</table>";
   }

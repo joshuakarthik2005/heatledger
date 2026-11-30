@@ -87,7 +87,7 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 
 | Check | WARN | FAIL |
 |---|---|---|
-| 1. Series kWh vs panel difference, per heat, after the shift fit (below) | a heat over 6%; common shift beyond 3 min ("clock offset") | a heat over 12%; median ratio before any shift outside 0.9-1.1 ("systematic scale or wiring-point difference") |
+| 1. Series kWh vs panel difference, per heat, after the shift fit (below) | a heat over 6%, or under 25% of heats over 12%; common shift beyond 3 min ("clock offset") | 25% or more of heats over 12%; median ratio before any shift above 1.1, or after the common shift below 0.9 ("systematic scale or wiring-point difference") |
 | 2. Whole-run kWh minus sum of panel differences, as average kW between heats | series more than 6% below the panel sum | above rated kW or the series peak |
 | 3. L1+L2+L3 vs total, within 1% | any reading | over 5% of readings |
 | 4. kVA >= kW, PF 0 to 1, kVA x PF vs kW within 3% | any reading | over 5% of readings |
@@ -97,9 +97,11 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 | 8. Panel chain continuous, kWh = after - before, charge vs capacity | gap over 1 kWh, mismatch, charge over 105% | chain runs backwards, difference of 0 or less, charge over 120% |
 | 9. Minutes under 5% of rated vs gaps between heats | power never drops in the gaps | none |
 
-**Shift fit in check 1.** One common shift d (whole minutes, -5 to +5, applied to start and tap) is fitted for the whole run: the d with the smallest median |series kWh - panel kWh|. Each heat may then differ from d by at most 2 minutes. The check reports d, the jitter used per heat, and the median series/panel ratio before any shift and after the fit. Positive d means the analyzer is later than the log.
+**Shift fit in check 1.** One common shift d (whole minutes, -5 to +5, applied to start and tap) is fitted for the whole run: the d with the smallest median |series kWh - panel kWh|. Each heat may then differ from d by at most 2 minutes. The check reports d, the jitter used per heat, and the median series/panel ratio before any shift, after the common shift and after the per-heat fit. A timing error can only lower the ratio before the fit, so the 1.1 upper limit is applied there; the 0.9 lower limit is applied after the common shift, so that a clock offset is not read as a scale fault. A heat over 12% shows FAIL in the table; the run fails on heats only when 25% or more of the compared heats do. Positive d means the analyzer is later than the log.
 
-Two limits, both seen on synthetic data. First, the ratio before any shift is also lowered by a pure clock offset: a 4-minute offset takes about 4/L off it for heats of L minutes between idle gaps, so for heats shorter than about 40 minutes it can fall under 0.9 and FAIL with the scale message although only the clock is wrong. Check the clocks before the CT. Second, random per-heat timing errors up to 4 minutes are not reliably flagged, because shift plus jitter absorbs much of them.
+Limits, seen on synthetic data. Random per-heat timing errors up to 4 minutes are not reliably flagged, because shift plus jitter absorbs much of them. A clock offset larger than the search can reach leaves the ratio after the common shift low, and can then show the scale message: check the clocks too.
+
+**Known blind spot.** The shift is fitted on energy. If the heat-log times are off and the analyzer also reads high, a shift that leaves melting minutes out of the window can cancel the error: on synthetic 30-minute heats, 1.18x with a 4-minute log offset passes check 1. Do not treat a PASS as evidence that the CT ratio or probe range is right.
 
 Check 7 judges coverage on the shifted window. Checks 2, 8 and 9 use the logged times, so a heat at the very edge of a series can still be left out of check 2 with a WARN.
 
@@ -126,7 +128,9 @@ The terms are combined in quadrature (square root of the sum of squares), which 
 
 Receipts give per-heat electricity energy and electricity-based carbon for buyer Scope 3 / product-footprint requests. EU CBAM counts direct emissions only for iron and steel goods, so grid electricity is not part of the CBAM figure.
 
-"Product footprint export" (Your data tab and pilot report) writes CSV and JSON, one entry per heat: heat id and number, date, grade, charge weight, kWh, kWh/t, emission factor and its label, kgCO2e/t, the uncertainty terms, the UNVERIFIED flag, receipt hash and chain head hash, method (meter series or heat log) and the data-check verdict ("NOT RUN" for heat logs and for series without panel readings). Both start with "Electricity-based footprint (grid). Not a CBAM declaration." Date and grade are context taken from your files and are not part of the hashed payload.
+"Product footprint export" (Your data tab and pilot report) writes CSV and JSON, one entry per heat: heat id and number, date, grade, charge weight, kWh, kWh/t, emission factor and its label, kgCO2e/t, the uncertainty terms, the UNVERIFIED flag, receipt hash and chain head hash, method (meter series or heat log) and the data-check verdict ("NOT RUN" for heat logs and for series without panel readings). Both start with "Electricity-based footprint (grid). Not a CBAM declaration."
+
+Date and grade, when present, are inside each receipt's hashed payload, and the verifier shows them. The date comes from a dated meter series, or from "Date of the first day" in Receipt settings (a heat log keeps clock times only). The grade of a meter-series receipt comes from the matched heat-log row. Chains made without these fields verify as before.
 
 ## Field evidence (foundry-reported, anonymised, unaudited)
 

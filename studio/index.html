@@ -45,6 +45,8 @@
    <div><label>CT or probe accuracy %</label><input id="uCt" type="number" step="0.1" min="0" value="1.0"></div>
    <div><label>Logging and boundary error, minutes</label><input id="uBnd" type="number" step="0.5" min="0" value="2"></div>
    <div><label>Charge-weight error, kg</label><input id="uKg" type="number" step="0.5" min="0" value="5"></div></div>
+  <div class="row" style="align-items:end"><div><label>Date of the first day (optional; only used if your file has no dates)</label><input id="fpDate" type="date"></div></div>
+  <p class="mut">A date and a grade, when present, are also written inside the hashed payload.</p>
   <p class="note">The four pre-filled values are typical starting points, not facts about your plant: check your instrument datasheet (and how you weigh and log) and replace them.</p></div>
  <div id="mLog">
  <div class="card"><h2>Your heat log</h2><p class="mut">Columns: <span class="hash">heat, grade, weight_kg, start, tap, kwh, remarks</span>. Common header variants are recognised (for example "Heat No.", "Wt (kg)", "Tap time", "kWh (meter)", "Notes"); if a required column is not recognised you will be asked to map it. Grade and remarks are optional. If kwh is blank, <span class="hash">meter_after − meter_before</span> is used. Comma, semicolon and tab-separated text (including cells pasted from a spreadsheet) all work; weights are kilograms unless the header says tonnes. Times are HH:MM: a tap earlier than the start, or a start earlier than the previous heat's start, is read as crossing midnight. Remarks containing "hold" or "long" flag a heat. Parsed in your browser only.</p>
@@ -79,8 +81,7 @@
  <label>Data source label (printed exactly as typed; please do not enter foundry names)</label><input id="srcLabel" value="user-supplied heat log, unaudited">
  <p><button class="act" id="report">Pilot report</button> <span class="mut" id="repNote"></span></p>
  <h3 style="margin-top:12px">Product footprint export</h3><p class="mut">Per-heat electricity energy and electricity-based carbon, for buyer Scope 3 / product-footprint requests. Electricity-based footprint (grid). Not a CBAM declaration. Exports the receipts of the mode selected above.</p>
- <div class="row" style="align-items:end"><div><label>Date of the first day (only used if your file has no dates)</label><input id="fpDate" type="date"></div>
-  <div><button class="act alt" id="fpCsv">Product footprint export (CSV)</button> <button class="act alt" id="fpJson">Product footprint export (JSON)</button></div></div>
+ <div class="row" style="align-items:end"><div><button class="act alt" id="fpCsv">Product footprint export (CSV)</button> <button class="act alt" id="fpJson">Product footprint export (JSON)</button></div></div>
  <p class="mut" id="fpNote"></p></div>
 </section>
 </main>

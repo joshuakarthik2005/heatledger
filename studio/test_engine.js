@@ -295,7 +295,7 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(!E.hasPanelReadings(E.parseHeatLog("heat,weight_kg,start,tap,kwh\n1,480,06:10,06:50,300")) && E.hasPanelReadings(E.parseHeatLog(clean.log)), "checks apply only with panel readings");
   // report text
   const txt = E.checksReportText(B, "2026-01-05");
-  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: before any shift 1\.500, after the fit \d\.\d{3}/.test(txt) && /Common shift: [+-]?\d min/.test(txt) && /shift min +jitter/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
+  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: before any shift 1\.500, after common shift \d\.\d{3}, after per-heat fit \d\.\d{3}/.test(txt) && /Common shift: [+-]?\d min/.test(txt) && /shift min +jitter/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
   // UNVERIFIED mark lives inside the hashed payload; unmarked payloads are unchanged
   const h = { id: "H01", start: 1, end: 3, tonnes: 0.5, kw: [1, 2] }, plainPl = E.payload(h, E.ZERO), marked = E.payload(Object.assign({ status: "UNVERIFIED" }, h), E.ZERO);
   ok(plainPl === '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"prev":"' + E.ZERO + '"}', "payload without status is unchanged");
@@ -326,9 +326,28 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   [1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len: 45 }));
     ok(R.verdict === "FAIL" && st(R, 1) === "FAIL" && /systematic scale or wiring-point difference/.test(msg(R, 1)) && !/reads high/.test(msg(R, 1)), k + "x fails: " + show(R)); });
   ok(st(run(make({ scale: 1.18 })), 1) === "FAIL" && st(run(make({ scale: 0.85 })), 1) === "FAIL", "1.18x also fails on 40-min heats; under-reading fails");
-  // known limit of the rule as specified: on short heats a pure clock offset pulls the unshifted ratio under 0.9
-  const short = moved(six(4), make({ len: 30 }));
-  ok(short.heats.every(h => h.status === "PASS") && st(short, 1) === "FAIL" && short.medianRatio0 < 0.9, "30-min heats with a 4-min offset fail on the unshifted ratio: " + short.medianRatio0);
+  // a pure clock offset on short heats lowers the ratio before the fit; it must warn for the clock and not fail for scale
+  [30, 35].forEach(len => [4, -4].forEach(s => { const R = moved(six(s), make({ len }));
+    ok(R.medianRatio0 < 0.9 && Math.abs(R.medianRatioCommon - 1) < 0.001 && st(R, 1) === "WARN" && R.verdict === "WARN" && /clock offset/.test(msg(R, 1)) && !/systematic scale/.test(msg(R, 1)), len + "-min heats, offset " + s + " min: " + show(R)); }));
+  [30, 35, 45].forEach(len => [0.8, 1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len }));
+    ok(R.verdict === "FAIL" && st(R, 1) === "FAIL" && /systematic scale or wiring-point difference/.test(msg(R, 1)), k + "x on " + len + "-min heats fails on scale: " + show(R)); }));
+  ok(/lower limit 0\.9/.test(msg(run(make({ scale: 0.8 })), 1)) && /upper limit 1\.1/.test(msg(run(make({ scale: 1.18 })), 1)), "each limit names itself");
+  // KNOWN BLIND SPOT, pinned so that a change is noticed: the shift is fitted on energy, so with the log times also off,
+  // a shift that drops melting minutes cancels an over-reading and check 1 passes.
+  const both = moved(six(4), make({ len: 30, scale: 1.18 }));
+  ok(st(both, 1) === "PASS" && both.medianRatio0 <= 1.1 && both.commonShift !== -4, "known blind spot: 1.18x plus 4-min offset passes check 1: " + st(both, 1) + " d=" + both.commonShift);
+  // ---- single bad heats warn; 25% or more fail the run ----
+  const panelScale = (log, factors) => { let meter = null; return log.split("\n").map((l, i) => { if (!i) return l; const c = l.split(","), d = (c[5] - c[4]) * (factors[i - 1] || 1);
+    if (meter == null) meter = +c[4]; c[4] = meter.toFixed(1); meter += d; c[5] = meter.toFixed(1); return c.join(","); }).join("\n"); };
+  const badHeats = factors => run({ series: f45.series, log: panelScale(f45.log, factors) });
+  const one = badHeats([1, 1, 1.3, 1, 1, 1]), two = badHeats([1, 1.3, 1.3, 1, 1, 1]);
+  ok(one.heats[2].status === "FAIL" && one.heats.filter(h => h.status === "FAIL").length === 1 && st(one, 1) === "WARN" && one.verdict === "WARN", "1 of 6 heats FAIL: table FAIL, run WARN: " + show(one));
+  ok(two.heats.filter(h => h.status === "FAIL").length === 2 && st(two, 1) === "FAIL" && two.verdict === "FAIL", "2 of 6 heats FAIL: run FAIL: " + show(two));
+  const four = run({ series: f45.series, log: panelScale(f45.log, [1.3, 1, 1, 1]).split("\n").slice(0, 5).join("\n") });
+  ok(four.heats.length === 4 && st(four, 1) === "FAIL", "exactly 25% (1 of 4) fails: " + show(four));
+  const runs = { PASS: 0, WARN: 0, FAIL: 0 }; for (let s = 1; s <= 100; s++) runs[moved(draws(4, s)).verdict]++;
+  ok(runs.FAIL === 0 && runs.PASS + runs.WARN === 100, "100 random draws up to 4 min never fail: " + JSON.stringify(runs));
+  console.log("run verdicts, 100 random draws up to 4 min on 45-min heats: " + JSON.stringify(runs));
   // ---- coverage (check 7) uses the fitted window ----
   const cut = (f, n) => f.series.split("\n").filter((l, i) => i === 0 || i > n).join("\n"); // drop the first n minutes
   const edgeRun = n => run({ series: cut(f45, n), log: moveTimes(f45.log, six(-4)) });
@@ -336,6 +355,21 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(edge.commonShift === 4 && st(edge, 7) === "PASS" && edge.heats[0].status === "PASS", "heat at the series edge is not failed for the shift: " + show(edge));
   ok(st(edge, 2) === "WARN" && /left out of the panel sum/.test(msg(edge, 2)), "check 2 still uses unshifted times");
   ok(st(edgeRun(20), 7) === "FAIL", "a heat that stays outside after any shift still fails");
+  // ---- date and grade inside the hashed payload ----
+  { const oldChain = E.buildChain([{ id: "H01", start: 1, end: 3, tonnes: 0.5, kw: [1, 2] }, { id: "H02", start: 4, end: 6, tonnes: 0.5, kw: [3, 4] }]);
+    ok(oldChain[0].payload === '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"prev":"' + E.ZERO + '"}', "old-format payload is byte for byte unchanged");
+    // written out literally, as an earlier release exported it (factor and inputs, no date or grade)
+    const lit = '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"ef":0.71,"ef_label":"x","unc":{"meter_pct":1,"ct_pct":1,"boundary_min":2,"weight_kg":5},"prev":"' + E.ZERO + '"}';
+    const litD = E.verifyChainDetail([{ payload: lit, hash: E.sha256(lit) }], E.sha256(lit));
+    ok(E.verifyChainDetail(oldChain, oldChain[1].hash).ok && litD.ok && litD.heats[0].date === null && litD.heats[0].grade === null, "old-format chains verify, no date or grade");
+    const unc = { meter_pct: 1, ct_pct: 1, boundary_min: 2, weight_kg: 5 }, psD = E.parseSeries(clean.series, { now }), mk = g => E.seriesReceipts(psD.p, [{ id: "H01", start: 10, end: 50, s: 10, e: 50, tonnes: 0.48, date: "2026-01-05", grade: g }, { id: "H02", start: 60, end: 100, s: 60, e: 100, tonnes: 0.48 }], 0.71, { efLabel: "x", unc });
+    const nw = mk('SG "500"').chain, head = nw[1].hash, d = E.verifyChainDetail(nw, head), p0 = JSON.parse(nw[0].payload);
+    ok(d.ok && p0.date === "2026-01-05" && p0.grade === 'SG "500"' && d.heats[0].date === "2026-01-05" && d.heats[0].grade === 'SG "500"', "new-format chain verifies and reports date and grade");
+    ok(!("date" in JSON.parse(nw[1].payload)) && !("grade" in JSON.parse(nw[1].payload)), "fields are left out when absent");
+    const edited = [{ payload: nw[0].payload.replace("500", "600"), hash: nw[0].hash }, nw[1]], de = E.verifyChainDetail(edited, head);
+    ok(!de.ok && !de.heats[0].ok && de.heats[1].ok && /heat 1 payload altered/.test(de.verdict), "editing the grade fails verification");
+    ok(!E.verifyChainDetail([{ payload: nw[0].payload.replace("2026-01-05", "2026-01-06"), hash: nw[0].hash }, nw[1]], head).ok, "editing the date fails verification");
+    ok(mk("other").chain[1].hash !== head && E.verifyChainDetail(E.rechainFrom(nw, 0, () => {}), head).ok, "grade changes the hash; rechain keeps the fields"); }
   console.log("common shift: clean " + K.verdict + ", all +4 " + moved(six(4)).verdict + ", alternating up to 4 " + W.verdict + ", 100 random draws up to 4 " + JSON.stringify(tally) + ", edge heat check 7 " + st(edge, 7));
   // ---- uncertainty ----
   const unc = { meter_pct: 1, ct_pct: 1, boundary_min: 2, weight_kg: 5 };

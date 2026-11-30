@@ -222,6 +222,7 @@
       ',"kw":[' + h.kw.map(pyFloat).join(",") + ']' + (h.status ? ',"status":' + JSON.stringify(String(h.status)) : "") +
       (h.ef != null ? ',"ef":' + JSON.stringify(Number(h.ef)) + ',"ef_label":' + JSON.stringify(String(h.ef_label)) : "") +
       (h.unc ? ',"unc":' + JSON.stringify({ meter_pct: Number(h.unc.meter_pct), ct_pct: Number(h.unc.ct_pct), boundary_min: Number(h.unc.boundary_min), weight_kg: Number(h.unc.weight_kg) }) : "") +
+      (h.date ? ',"date":' + JSON.stringify(String(h.date)) : "") + (h.grade ? ',"grade":' + JSON.stringify(String(h.grade)) : "") +
       ',"prev":"' + prev + '"}';
   }
   function buildChain(heats) { // heats: [{id,start,end,tonnes,kw:[...1-dp readings]}]
@@ -241,7 +242,7 @@
     const out = chain.slice(0, from); let prev = from ? chain[from - 1].hash : ZERO;
     for (let n = from; n < chain.length; n++) {
       const d = JSON.parse(chain[n].payload); d.prev = prev; if (n === from) edit(d);
-      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status, ef: d.ef, ef_label: d.ef_label, unc: d.unc }, prev);
+      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status, ef: d.ef, ef_label: d.ef_label, unc: d.unc, date: d.date, grade: d.grade }, prev);
       prev = sha256(pl); out.push({ payload: pl, hash: prev });
     }
     return out;
@@ -291,6 +292,7 @@
       let kwh = null; if (d && Array.isArray(d.kw)) kwh = d.kw.reduce((a, b) => a + b, 0) / 60.0;
       heats.push({ n: n + 1, id: d && d.id != null ? String(d.id) : "?", start: d && d.start, end: d && d.end, tonnes: d && d.tonnes, kwh, status: d && d.status ? String(d.status) : null,
         ef: d && d.ef != null ? d.ef : null, efLabel: d && d.ef_label != null ? String(d.ef_label) : null, unc: d && d.unc && typeof d.unc === "object" ? d.unc : null,
+        date: d && d.date ? String(d.date) : null, grade: d && d.grade ? String(d.grade) : null,
         ok: !reasons.length, reason: reasons.join("; "), hash: c.hash }); prev = String(c.hash).toLowerCase();
     });
     const lc = chain.map(c => ({ payload: c.payload, hash: String(c.hash).toLowerCase() }));
@@ -540,7 +542,7 @@
       if (best >= 0) used.add(best); return best; });
   }
   function seriesReceipts(p, heats, ef, meta) { // heats: [{id,start,end,s,e,tonnes}] -> {chain, rows}; meta {efLabel, unc} is hashed into every payload
-    const hs = heats.map(h => Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) },
+    const hs = heats.map(h => Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, date: h.date, grade: h.grade, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) },
       meta ? { ef, ef_label: meta.efLabel, unc: meta.unc } : null));
     const chain = buildChain(hs); let prev = ZERO;
     const rows = hs.map((h, n) => { const r = receiptFromReadings(h, prev, { ef }, null); prev = chain[n].hash; return Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes }, r,
@@ -579,6 +581,8 @@
     SHIFTS.forEach(d => { const diffs = []; rows.forEach((r, i) => { if (!(panels[i] > 0)) return; const v = moved(win(r), d);
         diffs.push(inside(v) ? Math.abs(kwhOf(v.a, v.b) - panels[i]) : Infinity); }); // a heat pushed outside the series counts against that d
       if (diffs.length) { const m = median(diffs); if (m < bestMed - 1e-9) { bestMed = m; common = d; } } });
+    const ratiosC = []; // at the common shift only, before any per-heat jitter
+    rows.forEach((r, i) => { const v = moved(win(r), common); if (panels[i] > 0 && inside(v)) ratiosC.push(kwhOf(v.a, v.b) / panels[i]); });
     const fitted = []; // window used for each heat, also by the coverage test in check 7
     rows.forEach((r, i) => { const w = win(r), panel = panels[i], base = moved(w, common);
       const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: null, panel, shift: null, jitter: null, diffPct: null, status: "NOT CHECKED" };
@@ -593,22 +597,28 @@
       // without panel readings (or a usable window) coverage is judged at the common shift, or at any jitter around it that fits
       fitted.push(best ? best.v : JITTER.map(j => moved(base, j)).find(inside) || base);
       heats.push(h); });
-    const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null, medianRatio0 = ratios0.length ? median(ratios0) : null;
+    const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null, medianRatio0 = ratios0.length ? median(ratios0) : null, medianRatioCommon = ratiosC.length ? median(ratiosC) : null;
     const worst = heats.filter(h => h.diffPct != null).sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
     const signed = d => (d > 0 ? "+" : "") + d;
     if (!ratios.length) c1.say("WARN", "no heat could be compared (0 of " + rows.length + "); each needs meter_before, meter_after and a window inside the series.");
     else {
+      // A timing error can only lower the ratio before the fit, so the upper limit is judged there. The lower limit is judged
+      // after the common shift, so that a clock offset is not read as a scale fault.
+      const SCALE = "systematic scale or wiring-point difference; check CT ratio, probe range and auxiliary loads on the measured feeder";
       if (medianRatio0 == null) c1.say("WARN", "ratio before any shift not checked: 0 heats lie inside the series without a shift.");
-      else if (medianRatio0 < 0.9 || medianRatio0 > 1.1) c1.say("FAIL", "systematic scale or wiring-point difference; check CT ratio, probe range and auxiliary loads on the measured feeder (median series/panel ratio before any shift " + medianRatio0.toFixed(3) + ", range 0.9-1.1).");
-      else c1.say("PASS", "median series/panel ratio before any shift " + medianRatio0.toFixed(3) + " (range 0.9-1.1).");
+      else if (medianRatio0 > 1.1) c1.say("FAIL", SCALE + " (median series/panel ratio before any shift " + medianRatio0.toFixed(3) + ", upper limit 1.1).");
+      else c1.say("PASS", "median series/panel ratio before any shift " + medianRatio0.toFixed(3) + " (upper limit 1.1).");
+      if (medianRatioCommon != null && medianRatioCommon < 0.9) c1.say("FAIL", SCALE + " (median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + ", lower limit 0.9).");
+      else if (medianRatioCommon != null) c1.say("PASS", "median series/panel ratio after the common shift " + medianRatioCommon.toFixed(3) + " (lower limit 0.9).");
       const off = Math.abs(common) > 3;
       c1.say(off ? "WARN" : "PASS", (off ? "clock offset: " : "") + "common shift " + signed(common) + " min (limit +/-3, searched -5 to +5; positive means the analyzer is later than the log); per-heat jitter used " +
         heats.filter(h => h.jitter != null).map(h => signed(h.jitter)).join(", ") + " min (limit +/-2).");
-      if (count("FAIL")) c1.say("FAIL", count("FAIL") + " heat(s) differ by more than 12% after the fit (worst: heat " + worst.heat + " at " + n1(worst.diffPct) + "%).");
+      const bad = count("FAIL"), badShare = 100 * bad / ratios.length;
+      if (bad) c1.say(badShare >= 25 ? "FAIL" : "WARN", bad + " of " + ratios.length + " compared heat(s) (" + n1(badShare) + "%) differ by more than 12% after the fit (worst: heat " + worst.heat + " at " + n1(worst.diffPct) + "%); the run fails at 25% or more.");
       if (count("WARN")) c1.say("WARN", count("WARN") + " heat(s) differ by more than 6% and up to 12% after the fit.");
       if (count("PASS")) c1.say("PASS", count("PASS") + " of " + ratios.length + " compared heat(s) are within 6% after the fit.");
       if (count("NOT CHECKED")) c1.say("WARN", count("NOT CHECKED") + " heat(s) not compared (threshold: 0).");
-      c1.say("PASS", "median series/panel ratio after the fit " + medianRatio.toFixed(3) + " (for information; the 0.9-1.1 rule applies to the ratio before any shift).");
+      c1.say("PASS", "median series/panel ratio after the per-heat fit " + medianRatio.toFixed(3) + " (for information, no limit).");
     }
     // 2. window total
     const c2 = check(2, "Window total (whole run vs sum of panel differences)");
@@ -710,7 +720,7 @@
     }
     checks.forEach(c => delete c.say);
     const verdict = checks.reduce((v, c) => rank[c.status] > rank[v] ? c.status : v, "PASS");
-    return { verdict, checks, heats, medianRatio, medianRatio0, commonShift: ratios.length ? common : null, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
+    return { verdict, checks, heats, medianRatio, medianRatio0, medianRatioCommon, commonShift: ratios.length ? common : null, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
   }
   function checksReportText(R, date) {
     const f = (x, d) => x == null ? "-" : x.toFixed(d), pad = (s, n) => String(s).padEnd(n);
@@ -719,7 +729,7 @@
     R.checks.forEach(c => { out.push("[" + c.status + "] " + c.n + ". " + c.title); c.messages.forEach(m => out.push("    " + m)); });
     out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("shift min", 11) + pad("jitter", 8) + pad("diff %", 9) + "result");
     R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(h.shift == null ? "-" : (h.shift > 0 ? "+" : "") + h.shift, 11) + pad(h.jitter == null ? "-" : (h.jitter > 0 ? "+" : "") + h.jitter, 8) + pad(f(h.diffPct, 1), 9) + h.status));
-    out.push("Common shift: " + (R.commonShift == null ? "-" : (R.commonShift > 0 ? "+" : "") + R.commonShift) + " min", "Median series/panel ratio: before any shift " + f(R.medianRatio0, 3) + ", after the fit " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
+    out.push("Common shift: " + (R.commonShift == null ? "-" : (R.commonShift > 0 ? "+" : "") + R.commonShift) + " min", "Median series/panel ratio: before any shift " + f(R.medianRatio0, 3) + ", after common shift " + f(R.medianRatioCommon, 3) + ", after per-heat fit " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
     return out.join("\n") + "\n";
   }
 
