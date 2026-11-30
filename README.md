@@ -87,17 +87,21 @@ HeatLedger Studio, Your data tab, meter-series mode. When the loaded heat log ha
 
 | Check | WARN | FAIL |
 |---|---|---|
-| 1. Series kWh vs panel difference, per heat, at the best-fit shift (below) | over 6%; median shift beyond 3 min ("clock offset between heat log and analyzer"); median ratio with no shift above 1.1 | over 12%, or median ratio after the shift outside 0.9-1.1 ("scale or clock problem") |
+| 1. Series kWh vs panel difference, per heat, after the shift fit (below) | a heat over 6%; common shift beyond 3 min ("clock offset") | a heat over 12%; median ratio before any shift outside 0.9-1.1 ("systematic scale or wiring-point difference") |
 | 2. Whole-run kWh minus sum of panel differences, as average kW between heats | series more than 6% below the panel sum | above rated kW or the series peak |
 | 3. L1+L2+L3 vs total, within 1% | any reading | over 5% of readings |
 | 4. kVA >= kW, PF 0 to 1, kVA x PF vs kW within 3% | any reading | over 5% of readings |
 | 5. Peak <= rated x 1.05; voltage within 10% of nominal | any voltage reading outside | peak above limit, or over 5% of voltage readings |
 | 6. Phase balance | a share outside 28-38% for 15 minutes or more, or a split that barely moves (std under 0.3 points) | none |
-| 7. 1-minute spacing, no future dates, heats inside the series | gaps, duplicates, other steps, holes inside a heat | future timestamps, heat outside the series |
+| 7. 1-minute spacing, no future dates, heats inside the series (after the shift of check 1) | gaps, duplicates, other steps, holes inside a heat | future timestamps, heat outside the series |
 | 8. Panel chain continuous, kWh = after - before, charge vs capacity | gap over 1 kWh, mismatch, charge over 105% | chain runs backwards, difference of 0 or less, charge over 120% |
 | 9. Minutes under 5% of rated vs gaps between heats | power never drops in the gaps | none |
 
-**Boundary tolerance in check 1.** Heat-log times are rounded and clocks drift, so each heat is integrated over [start+d, tap+d) for every whole d from -5 to +5 minutes, and judged on the d with the smallest difference. The table shows d (positive means the analyzer is later than the log). The cost of this tolerance: when idle minutes surround a heat, a large shift can drop up to 5 minutes of melting out of the window and hide an analyzer that reads high. On 40-minute synthetic heats, readings up to about 1.2x still pass every heat. A timing error cannot make the unshifted window read high, so a median unshifted ratio above 1.1 is reported as WARN. A WARN does not block receipts.
+**Shift fit in check 1.** One common shift d (whole minutes, -5 to +5, applied to start and tap) is fitted for the whole run: the d with the smallest median |series kWh - panel kWh|. Each heat may then differ from d by at most 2 minutes. The check reports d, the jitter used per heat, and the median series/panel ratio before any shift and after the fit. Positive d means the analyzer is later than the log.
+
+Two limits, both seen on synthetic data. First, the ratio before any shift is also lowered by a pure clock offset: a 4-minute offset takes about 4/L off it for heats of L minutes between idle gaps, so for heats shorter than about 40 minutes it can fall under 0.9 and FAIL with the scale message although only the clock is wrong. Check the clocks before the CT. Second, random per-heat timing errors up to 4 minutes are not reliably flagged, because shift plus jitter absorbs much of them.
+
+Check 7 judges coverage on the shifted window. Checks 2, 8 and 9 use the logged times, so a heat at the very edge of a series can still be left out of check 2 with a WARN.
 
 A check that cannot run (missing column or input) reports WARN. A FAIL verdict disables "Issue receipts" until you tick "I understand, proceed"; the receipts then carry `"status":"UNVERIFIED"` inside the hashed payload, and the verifier shows it. "Download checks report" saves a plain-text copy. A PASS means the two sources agree with each other, not that either meter is calibrated. The thresholds are working choices, not a standard.
 
@@ -117,6 +121,12 @@ The terms are combined in quadrature (square root of the sum of squares), which 
 **Limits.** The ± figure does not cover systematic error, such as a wrong CT ratio, a probe fitted backwards or on the wrong phase, a wrong meter multiplier, or a scale that always reads high. It does not include any uncertainty in the emission factor. The values are used as entered: no coverage factor or confidence level is claimed, and this is not an accredited uncertainty budget.
 
 **Emission factor.** Choose 0.710 tCO2/MWh (CEA FY2024-25 v21 grid factor, provisional) or a custom factor, which needs a source label from you. The factor, its label and the four inputs are written inside each receipt's hashed payload, so changing any of them changes the hash; the verifier shows them. Tab 1's synthetic demo receipts keep the original payload, to stay identical to the Python reference.
+
+## Product footprint export
+
+Receipts give per-heat electricity energy and electricity-based carbon for buyer Scope 3 / product-footprint requests. EU CBAM counts direct emissions only for iron and steel goods, so grid electricity is not part of the CBAM figure.
+
+"Product footprint export" (Your data tab and pilot report) writes CSV and JSON, one entry per heat: heat id and number, date, grade, charge weight, kWh, kWh/t, emission factor and its label, kgCO2e/t, the uncertainty terms, the UNVERIFIED flag, receipt hash and chain head hash, method (meter series or heat log) and the data-check verdict ("NOT RUN" for heat logs and for series without panel readings). Both start with "Electricity-based footprint (grid). Not a CBAM declaration." Date and grade are context taken from your files and are not part of the hashed payload.
 
 ## Field evidence (foundry-reported, anonymised, unaudited)
 

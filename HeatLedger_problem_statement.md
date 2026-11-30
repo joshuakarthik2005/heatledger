@@ -8,7 +8,7 @@
 
 ## 1. Why now
 - **The gap:** coreless induction furnaces use about 500-800 kWh/t (BEE best-operating-practices guide, Belgaum cluster), against a theoretical figure of about 396 kWh/t to reach 1500 C. The same guide says a separate furnace energy meter must be installed; most SMEs have none.
-- **Buyer pressure:** the EU's CBAM definitive regime has applied since 1 January 2026, with certificate purchases from February 2027. Exporters need defensible per-batch data. CBAM coverage of the target castings is unconfirmed.
+- **Buyer pressure:** receipts give per-heat electricity energy and electricity-based carbon for buyer Scope 3 / product-footprint requests. The EU's CBAM definitive regime has applied since 1 January 2026, with certificate purchases from February 2027, but EU CBAM counts direct emissions only for iron and steel goods, so grid electricity is not part of the CBAM figure. CBAM coverage of the target castings is unconfirmed.
 
 ## 2. Solution
 1. **Measure:** a three-phase true-RMS Modbus meter on the furnace. Operators enter only tonnes tapped.

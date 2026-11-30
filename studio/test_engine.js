@@ -235,11 +235,11 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const now = new Date(2026, 5, 1);
   // 6 heats of 40 min at about 450 kW, 10 min of 5 kW before the first and after each heat
   const make = o => {
-    o = Object.assign({ scale: 1, constant: false }, o);
+    o = Object.assign({ scale: 1, constant: false, len: 40 }, o);
     const kw = [], heats = [];
     const idle = n => { for (let i = 0; i < n; i++) kw.push(5); };
     idle(10);
-    for (let h = 0; h < 6; h++) { const a = kw.length; for (let i = 0; i < 40; i++) kw.push(450 + 8 * Math.sin(i / 4 + h)); heats.push([a, kw.length]); idle(10); }
+    for (let h = 0; h < 6; h++) { const a = kw.length; for (let i = 0; i < o.len; i++) kw.push(450 + 8 * Math.sin(i / 4 + h)); heats.push([a, kw.length]); idle(10); }
     const hm = m => String(6 + Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
     const series = ["Timestamp,L1_kW,L2_kW,L3_kW,Total_kW,Total_kVA,Power_Factor,V_L1,V_L2,V_L3"].concat(kw.map((x, i) => {
       const t = x * o.scale, s1 = o.constant ? 0.335 : 0.333 + 0.008 * Math.sin(i / 7), s2 = o.constant ? 0.333 : 0.333 + 0.008 * Math.sin(i / 5 + 2), v = (415 + 5 * Math.sin(i / 9)).toFixed(1);
@@ -268,7 +268,7 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const B = run(make({ scale: 1.5 }));
   ok(B.verdict === "FAIL" && st(B, 1) === "FAIL" && st(B, 2) === "FAIL", "(b) 1.5x analyzer fails checks 1 and 2: " + show(B));
   // the best-fit shift trims the ratio from 1.5 to about 1.31 by moving 5 of 40 minutes into idle; it must still fail
-  ok(/FAIL: scale or clock problem/.test(msg(B, 1)) && B.medianRatio > 1.25 && B.medianRatio < 1.4 && B.heats.every(h => h.status === "FAIL") && /with no shift: 1\.500/.test(msg(B, 1)), "(b) systematic ratio flagged " + B.medianRatio);
+  ok(/FAIL: systematic scale or wiring-point difference; check CT ratio, probe range and auxiliary loads on the measured feeder/.test(msg(B, 1)) && Math.abs(B.medianRatio0 - 1.5) < 0.01 && B.heats.every(h => h.status === "FAIL"), "(b) systematic ratio flagged " + B.medianRatio0);
   // (c) constant phase split
   const C = run(make({ constant: true }));
   ok(st(C, 6) === "WARN" && /unnaturally constant split/.test(msg(C, 6)) && C.verdict === "WARN", "(c) constant split warns check 6: " + show(C));
@@ -295,7 +295,7 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(!E.hasPanelReadings(E.parseHeatLog("heat,weight_kg,start,tap,kwh\n1,480,06:10,06:50,300")) && E.hasPanelReadings(E.parseHeatLog(clean.log)), "checks apply only with panel readings");
   // report text
   const txt = E.checksReportText(B, "2026-01-05");
-  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: 1\.3\d\d/.test(txt) && /shift min/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
+  ok(/Overall verdict: FAIL/.test(txt) && /\[FAIL\] 1\./.test(txt) && /Median series\/panel ratio: before any shift 1\.500, after the fit \d\.\d{3}/.test(txt) && /Common shift: [+-]?\d min/.test(txt) && /shift min +jitter/.test(txt) && !/<[a-z]/i.test(txt), "plain-text report");
   // UNVERIFIED mark lives inside the hashed payload; unmarked payloads are unchanged
   const h = { id: "H01", start: 1, end: 3, tonnes: 0.5, kw: [1, 2] }, plainPl = E.payload(h, E.ZERO), marked = E.payload(Object.assign({ status: "UNVERIFIED" }, h), E.ZERO);
   ok(plainPl === '{"id":"H01","start":1,"end":3,"tonnes":0.5,"kw":[1.0,2.0],"prev":"' + E.ZERO + '"}', "payload without status is unchanged");
@@ -305,22 +305,38 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const stripped = [{ payload: sr.chain[0].payload.replace(',"status":"UNVERIFIED"', ""), hash: sr.chain[0].hash }];
   ok(!E.verifyChainDetail(stripped, anchor).ok, "removing the UNVERIFIED mark breaks verification");
   console.log("data checks verdicts: clean " + A.verdict + ", 1.5x " + B.verdict + ", constant split " + C.verdict + ", future " + D.verdict);
-  // ---- boundary tolerance: heat-log times moved relative to the analyzer ----
+  // ---- one common shift for the run plus +/-2 min per heat. 45-minute synthetic heats unless stated. ----
   const moveTimes = (log, ds) => log.split("\n").map((l, i) => { if (!i) return l; const c = l.split(",");
     [2, 3].forEach(k => { const [h, m] = c[k].split(":").map(Number), t = h * 60 + m + ds[i - 1]; c[k] = String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); }); return c.join(","); }).join("\n");
-  const moved = ds => run({ series: clean.series, log: moveTimes(clean.log, ds) });
-  const mixed = [4, -3, 2, -4, 1, -2], M = moved(mixed);
-  ok(M.verdict === "PASS" && M.heats.map(h => h.shift).join() === mixed.map(d => -d).join() && M.heats.every(h => Math.abs(h.diffPct) < 0.1), "times shifted by up to 4 min pass, shift recovered: " + M.heats.map(h => h.shift).join() + " " + show(M));
-  const late = moved([-4, -4, -4, -4, -4, -4]);
-  ok(late.verdict === "WARN" && st(late, 1) === "WARN" && /clock offset between heat log and analyzer/.test(msg(late, 1)) && /\+4 min/.test(msg(late, 1)), "common 4-minute offset warns: " + show(late));
-  const edge = moved([-3, -3, -3, -3, -3, -3]);
-  ok(edge.verdict === "PASS" && !/clock offset/.test(msg(edge, 1)), "median shift of exactly 3 does not warn");
-  { const far = moved([9, 9, 9, 9, 9, 9]); ok(st(far, 1) === "WARN" && /clock offset/.test(msg(far, 1)) && far.heats.every(h => h.shift === -5), "offset past the search range pins at -5 and warns: " + show(far)); }
-  ok(st(moved([14, 14, 14, 14, 14, 14]), 1) === "FAIL", "a large offset still fails");
-  // known blind spot: a moderate over-reading can be absorbed by shifting into idle, so the unshifted ratio is checked too
-  const over = run(make({ scale: 1.18 }));
-  ok(over.heats.every(h => h.status === "PASS") && st(over, 1) === "WARN" && /analyzer reads high/.test(msg(over, 1)), "1.18x absorbed per heat but still warned: " + show(over));
-  ok(st(run(make({ scale: 0.85 })), 1) === "FAIL", "under-reading cannot be absorbed");
+  const f45 = make({ len: 45 }), six = d => [d, d, d, d, d, d];
+  const moved = (ds, f) => { f = f || f45; return run({ series: f.series, log: moveTimes(f.log, ds) }); };
+  const K = moved(six(0));
+  ok(K.verdict === "PASS" && K.commonShift === 0 && K.heats.every(h => h.shift === 0 && h.jitter === 0), "clean passes: " + show(K));
+  [4, -4].forEach(s => { const R = moved(six(s));
+    ok(R.commonShift === -s && R.heats.every(h => h.status === "PASS" && h.jitter === 0) && st(R, 1) === "WARN" && R.verdict === "WARN" && /clock offset: common shift/.test(msg(R, 1)) && R.medianRatio0 > 0.9 && Math.abs(R.medianRatio - 1) < 0.001, "common " + s + " min: heats pass, offset warns: " + show(R)); });
+  const three = moved(six(3));
+  ok(three.verdict === "PASS" && three.commonShift === -3, "common shift of exactly 3 does not warn");
+  const draws = (k, seed) => { const r = E.makeRng(seed); return Array.from({ length: 6 }, () => r.int(-k, k + 1)); };
+  let notPass = 0; for (let s = 1; s <= 100; s++) { const R = moved(draws(2, s)); if (R.verdict !== "PASS" || R.heats.some(h => Math.abs(h.jitter) > 2)) notPass++; }
+  ok(notPass === 0, "random per-heat shifts up to 2 min pass in 100 of 100 draws, not passing: " + notPass);
+  const W = moved([4, -4, 3, -4, 4, -3]);
+  ok(st(W, 1) === "WARN" && W.verdict === "WARN" && W.heats.some(h => h.status === "WARN") && W.heats.every(h => Math.abs(h.shift - W.commonShift) <= 2), "alternating shifts up to 4 min warn: " + show(W));
+  const tally = { PASS: 0, WARN: 0, FAIL: 0 }; for (let s = 1; s <= 100; s++) tally[st(moved(draws(4, s)), 1)]++;
+  ok(tally.PASS > 0 && tally.WARN + tally.FAIL > 0, "random draws up to 4 min are not all caught: " + JSON.stringify(tally));
+  [1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len: 45 }));
+    ok(R.verdict === "FAIL" && st(R, 1) === "FAIL" && /systematic scale or wiring-point difference/.test(msg(R, 1)) && !/reads high/.test(msg(R, 1)), k + "x fails: " + show(R)); });
+  ok(st(run(make({ scale: 1.18 })), 1) === "FAIL" && st(run(make({ scale: 0.85 })), 1) === "FAIL", "1.18x also fails on 40-min heats; under-reading fails");
+  // known limit of the rule as specified: on short heats a pure clock offset pulls the unshifted ratio under 0.9
+  const short = moved(six(4), make({ len: 30 }));
+  ok(short.heats.every(h => h.status === "PASS") && st(short, 1) === "FAIL" && short.medianRatio0 < 0.9, "30-min heats with a 4-min offset fail on the unshifted ratio: " + short.medianRatio0);
+  // ---- coverage (check 7) uses the fitted window ----
+  const cut = (f, n) => f.series.split("\n").filter((l, i) => i === 0 || i > n).join("\n"); // drop the first n minutes
+  const edgeRun = n => run({ series: cut(f45, n), log: moveTimes(f45.log, six(-4)) });
+  const edge = edgeRun(8); // heat 1 now starts 2 min into the series; logged 4 min early it is "outside" before the shift
+  ok(edge.commonShift === 4 && st(edge, 7) === "PASS" && edge.heats[0].status === "PASS", "heat at the series edge is not failed for the shift: " + show(edge));
+  ok(st(edge, 2) === "WARN" && /left out of the panel sum/.test(msg(edge, 2)), "check 2 still uses unshifted times");
+  ok(st(edgeRun(20), 7) === "FAIL", "a heat that stays outside after any shift still fails");
+  console.log("common shift: clean " + K.verdict + ", all +4 " + moved(six(4)).verdict + ", alternating up to 4 " + W.verdict + ", 100 random draws up to 4 " + JSON.stringify(tally) + ", edge heat check 7 " + st(edge, 7));
   // ---- uncertainty ----
   const unc = { meter_pct: 1, ct_pct: 1, boundary_min: 2, weight_kg: 5 };
   const u = E.uncertainty({ kwh: 300, tonnes: 0.5, startKw: 400, endKw: 500 }, unc, 0.71);
@@ -343,7 +359,18 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const lg0 = E.parseHeatLog("heat,wt,start,tap,kwh\n1,500,06:00,07:00,300"), repU = E.reportHtml({ date: "2026-01-02", source: "invented", ef: 0.5, efSource: "my <source>", efCustom: true, unc, stats: E.logStats(lg0.rows, 0.5),
     rows: lg0.rows.map(r => Object.assign({ hash: "a", unc: E.uncertainty({ kwh: 300, tonnes: 0.5, startKw: 300, endKw: 300 }, unc, 0.5) }, r)), seriesRows: r0.rows, anchor: "f".repeat(64) });
   ok(/300 ± 10\.9/.test(repU) && /600 ± 22.5/.test(repU) && /300 ± 11\.3/.test(repU) && /my &lt;source&gt;/.test(repU) && /user-entered and was not checked/.test(repU) && /Meter-series receipts/.test(repU) && /systematic errors/.test(repU), "report shows uncertainty");
-  console.log("boundary shift: mixed up to 4 min " + M.verdict + ", common 4 min " + late.verdict + ", 1.18x " + over.verdict);
+  // ---- product footprint export ----
+  const row = { id: "H01", heatNo: "=1+1", date: E.dayDate("2026-01-05", 1500), grade: 'SG, "x"', tonnes: 0.48, kwh: 300, perT: 625, kgPerT: 443.75, u: E.uncertainty({ kwh: 300, tonnes: 0.48, startKw: 400, endKw: 500 }, unc, 0.71), unverified: true, hash: "a".repeat(64) };
+  const fin = { method: "meter series", verdict: "FAIL", ef: 0.71, efLabel: E.CEA_EF.label, unc, head: "b".repeat(64), rows: [row] }, F = E.footprint(fin), lines = F.csv.trim().split("\r\n"), J = JSON.parse(F.json);
+  ok(lines.length === 3 && lines[0] === "Electricity-based footprint (grid). Not a CBAM declaration." && J.header === lines[0], "header line in both formats");
+  ok(["heat_id", "date", "grade", "charge_weight_kg", "kwh", "kwh_per_t", "emission_factor_tco2_per_mwh", "emission_factor_label", "kgco2e_per_t", "kwh_uncertainty", "boundary_error_min", "unverified", "data_check_verdict", "method", "receipt_hash", "chain_head_hash"].every(k => lines[1].split(",").includes(k) && k in J.heats[0]), "columns");
+  ok(J.heats[0].date === "2026-01-06" && J.heats[0].charge_weight_kg === 480 && J.heats[0].unverified === true && J.method === "meter series" && J.data_check_verdict === "FAIL" && J.chain_head_hash === fin.head, "values");
+  ok(lines[2].includes(",'=1+1,") && lines[2].includes('"SG, ""x"""') && lines[2].includes(",UNVERIFIED,FAIL,meter series," + "a".repeat(64)), "CSV quoting, formula guard, UNVERIFIED flag: " + lines[2]);
+  ok(JSON.parse(E.footprint(Object.assign({}, fin, { rows: [Object.assign({}, row, { unverified: false })] })).json).heats[0].unverified === false && E.dayDate("", 10) === "", "no flag when verified; no invented date");
+  const repF = E.reportHtml({ date: "2026-01-02", source: "invented", ef: 0.71, efSource: "x", stats: E.logStats(lg0.rows, 0.71), rows: lg0.rows.map(r => Object.assign({ hash: "a" }, r)), anchor: "f".repeat(64), footprints: [Object.assign({ method: "meter series" }, F)] });
+  ok(/Product footprint export: CSV, meter series/.test(repF) && /Product footprint export: JSON/.test(repF) && /Not a CBAM declaration/.test(repF) && decodeURIComponent(/data-t="([^"]*)"/.exec(repF)[1]) === F.csv, "report carries the export");
+  ok(!/(src|href)\s*=|@import|url\(|<link|<script/i.test(repF), "report with export still loads nothing external");
+  ok(E.parseSeries(clean.series, { now }).startAbs === Date.UTC(2026, 0, 5, 6, 0) / 60000, "series keeps its first date");
 }
 // study smoke: planner should beat baseline on kWh/t
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);

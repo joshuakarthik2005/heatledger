@@ -77,7 +77,11 @@
  </div>
 <div class="card" id="repCard"><h2>Pilot report</h2><p class="mut">A clean A4 page with your summary, per-heat receipts, anchor and limits, ready to print or save as PDF. It is built in your browser; nothing is uploaded.</p>
  <label>Data source label (printed exactly as typed; please do not enter foundry names)</label><input id="srcLabel" value="user-supplied heat log, unaudited">
- <p><button class="act" id="report">Pilot report</button> <span class="mut" id="repNote"></span></p></div>
+ <p><button class="act" id="report">Pilot report</button> <span class="mut" id="repNote"></span></p>
+ <h3 style="margin-top:12px">Product footprint export</h3><p class="mut">Per-heat electricity energy and electricity-based carbon, for buyer Scope 3 / product-footprint requests. Electricity-based footprint (grid). Not a CBAM declaration. Exports the receipts of the mode selected above.</p>
+ <div class="row" style="align-items:end"><div><label>Date of the first day (only used if your file has no dates)</label><input id="fpDate" type="date"></div>
+  <div><button class="act alt" id="fpCsv">Product footprint export (CSV)</button> <button class="act alt" id="fpJson">Product footprint export (JSON)</button></div></div>
+ <p class="mut" id="fpNote"></p></div>
 </section>
 </main>
 <script src="engine.js"></script><script src="app.js"></script></body></html>

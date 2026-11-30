@@ -520,7 +520,7 @@
       const fut = pts.filter(pt => pt.iso && pt.t > nowMin + 1); res.future = fut.length; if (fut.length) warnings.push("Timestamps are in the future: check the instrument clock (" + fut.length + " row(s), latest " + new Date(fut[fut.length - 1].t * 60000).toISOString().slice(0, 16).replace("T", " ") + ")."); }
     res.mask = seenM; res.dated = anyDated; res.voltColumns = cols.volts.map(i => raw[i]); res.future = res.future || 0;
     res.samples = pts.map(pt => ({ i: Math.round(pt.t) - t0, kw: pt.kw, tot: pt.r.tot, ph: pt.r.ph, kva: pt.r.kva, pf: pt.r.pf, v: pt.r.v }));
-    res.p = p; res.t0 = ((t0 % 1440) + 1440) % 1440; res.n = pts.length; res.missing = missing; res.max = max; return res;
+    res.startAbs = anyDated ? t0 : null; res.p = p; res.t0 = ((t0 % 1440) + 1440) % 1440; res.n = pts.length; res.missing = missing; res.max = max; return res;
   }
   const defaultMeltThreshold = nameplateKw => (nameplateKw < 1000 ? 100 : 200);
   // Describe detectClean output: absolute minutes (t0 = clock of sample 0), melt window, melt kWh, holding kW.
@@ -567,38 +567,48 @@
     const clk = m => { const x = ((m % 1440) + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0"); };
     const haveRated = rated > 0;
     // 1. per-heat reconciliation
-    const c1 = check(1, "Per-heat reconciliation (series kWh vs panel kWh)"), heats = [], ratios = [], ratios0 = [], shifts = [];
-    // Log clocks and tap boundaries are loose, so each heat is tried at every whole-minute shift from -5 to +5 (start and tap together)
-    // and judged on the closest. The order 0, -1, +1, ... makes a tie keep the smallest shift. A shift may not add minutes with no reading.
-    const SHIFTS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5];
-    const unread = (a, b) => { let n = 0; for (let i = a; i < b; i++) if (!mask[i]) n++; return n; };
-    rows.forEach(r => { const w = win(r), panel = r.meterBefore != null && r.meterAfter != null ? r.meterAfter - r.meterBefore : null;
-      const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: inside(w) ? kwhOf(w.a, w.b) : null, panel, shift: null, diffPct: null, status: "NOT CHECKED" };
-      if (panel > 0) {
-        const holes0 = inside(w) ? unread(w.a, w.b) : 0; let best = null;
-        SHIFTS.forEach(d => { const v = { a: w.a + d, b: w.b + d }; if (!inside(v) || unread(v.a, v.b) > holes0) return;
-          const e = kwhOf(v.a, v.b), gap = Math.abs(e - panel); if (!best || gap < best.gap - 1e-9) best = { d, e, gap }; });
-        if (best) { if (h.series != null) ratios0.push(h.series / panel);
-          h.series = best.e; h.shift = best.d; shifts.push(best.d); h.diffPct = 100 * (best.e - panel) / panel; ratios.push(best.e / panel);
-          const a = Math.abs(h.diffPct); h.status = a > 12 ? "FAIL" : a > 6 ? "WARN" : "PASS"; }
-      }
+    const c1 = check(1, "Per-heat reconciliation (series kWh vs panel kWh)"), heats = [], ratios = [], ratios0 = [];
+    // A clock offset moves every heat the same way, so ONE shift d (-5..+5 min, start and tap together) is fitted for the whole run:
+    // the d with the smallest median |series kWh - panel kWh|. Each heat may then differ from d by at most 2 minutes (loose logging).
+    // The orders 0, -1, +1, ... make a tie keep the smallest value.
+    const SHIFTS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5], JITTER = [0, -1, 1, -2, 2];
+    const moved = (w, d) => ({ a: w.a + d, b: w.b + d });
+    const unread = v => { let n = 0; for (let i = v.a; i < v.b; i++) if (!mask[i]) n++; return n; };
+    const panels = rows.map(r => r.meterBefore != null && r.meterAfter != null ? r.meterAfter - r.meterBefore : null);
+    let common = 0, bestMed = Infinity;
+    SHIFTS.forEach(d => { const diffs = []; rows.forEach((r, i) => { if (!(panels[i] > 0)) return; const v = moved(win(r), d);
+        diffs.push(inside(v) ? Math.abs(kwhOf(v.a, v.b) - panels[i]) : Infinity); }); // a heat pushed outside the series counts against that d
+      if (diffs.length) { const m = median(diffs); if (m < bestMed - 1e-9) { bestMed = m; common = d; } } });
+    const fitted = []; // window used for each heat, also by the coverage test in check 7
+    rows.forEach((r, i) => { const w = win(r), panel = panels[i], base = moved(w, common);
+      const h = { heat: r.heat, start: clk(r.start), tap: clk(r.tap), series: null, panel, shift: null, jitter: null, diffPct: null, status: "NOT CHECKED" };
+      let best = null;
+      if (panel > 0) { const holes = inside(base) ? unread(base) : 0;
+        JITTER.forEach(j => { const v = moved(base, j); if (!inside(v) || unread(v) > holes) return; // jitter may not add minutes with no reading
+          const e = kwhOf(v.a, v.b), gap = Math.abs(e - panel); if (!best || gap < best.gap - 1e-9) best = { j, e, gap, v }; }); }
+      if (best) { if (inside(w)) ratios0.push(kwhOf(w.a, w.b) / panel);
+        h.series = best.e; h.jitter = best.j; h.shift = common + best.j; h.diffPct = 100 * (best.e - panel) / panel; ratios.push(best.e / panel);
+        const a = Math.abs(h.diffPct); h.status = a > 12 ? "FAIL" : a > 6 ? "WARN" : "PASS"; }
+      else if (inside(base)) h.series = kwhOf(base.a, base.b);
+      // without panel readings (or a usable window) coverage is judged at the common shift, or at any jitter around it that fits
+      fitted.push(best ? best.v : JITTER.map(j => moved(base, j)).find(inside) || base);
       heats.push(h); });
-    const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null;
+    const count = s => heats.filter(h => h.status === s).length, medianRatio = ratios.length ? median(ratios) : null, medianRatio0 = ratios0.length ? median(ratios0) : null;
     const worst = heats.filter(h => h.diffPct != null).sort((a, b) => Math.abs(b.diffPct) - Math.abs(a.diffPct))[0];
+    const signed = d => (d > 0 ? "+" : "") + d;
     if (!ratios.length) c1.say("WARN", "no heat could be compared (0 of " + rows.length + "); each needs meter_before, meter_after and a window inside the series.");
     else {
-      if (count("FAIL")) c1.say("FAIL", count("FAIL") + " heat(s) differ by more than 12% (worst: heat " + worst.heat + " at " + n1(worst.diffPct) + "%).");
-      if (count("WARN")) c1.say("WARN", count("WARN") + " heat(s) differ by more than 6% and up to 12%.");
-      if (count("PASS")) c1.say("PASS", count("PASS") + " of " + ratios.length + " compared heat(s) are within 6%.");
+      if (medianRatio0 == null) c1.say("WARN", "ratio before any shift not checked: 0 heats lie inside the series without a shift.");
+      else if (medianRatio0 < 0.9 || medianRatio0 > 1.1) c1.say("FAIL", "systematic scale or wiring-point difference; check CT ratio, probe range and auxiliary loads on the measured feeder (median series/panel ratio before any shift " + medianRatio0.toFixed(3) + ", range 0.9-1.1).");
+      else c1.say("PASS", "median series/panel ratio before any shift " + medianRatio0.toFixed(3) + " (range 0.9-1.1).");
+      const off = Math.abs(common) > 3;
+      c1.say(off ? "WARN" : "PASS", (off ? "clock offset: " : "") + "common shift " + signed(common) + " min (limit +/-3, searched -5 to +5; positive means the analyzer is later than the log); per-heat jitter used " +
+        heats.filter(h => h.jitter != null).map(h => signed(h.jitter)).join(", ") + " min (limit +/-2).");
+      if (count("FAIL")) c1.say("FAIL", count("FAIL") + " heat(s) differ by more than 12% after the fit (worst: heat " + worst.heat + " at " + n1(worst.diffPct) + "%).");
+      if (count("WARN")) c1.say("WARN", count("WARN") + " heat(s) differ by more than 6% and up to 12% after the fit.");
+      if (count("PASS")) c1.say("PASS", count("PASS") + " of " + ratios.length + " compared heat(s) are within 6% after the fit.");
       if (count("NOT CHECKED")) c1.say("WARN", count("NOT CHECKED") + " heat(s) not compared (threshold: 0).");
-      if (medianRatio < 0.9 || medianRatio > 1.1) c1.say("FAIL", "scale or clock problem: median series/panel ratio " + medianRatio.toFixed(3) + " after the best-fit shift is outside 0.9-1.1.");
-      else c1.say("PASS", "median series/panel ratio " + medianRatio.toFixed(3) + " after the best-fit shift (range 0.9-1.1).");
-      const ms = median(shifts), off = Math.abs(ms) > 3;
-      c1.say(off ? "WARN" : "PASS", (off ? "clock offset between heat log and analyzer: " : "") + "median best-fit shift " + (ms > 0 ? "+" : "") + ms + " min (limit +/-3, searched -5 to +5; positive means the analyzer is later than the log)." +
-        (ratios0.length ? " Median ratio with no shift: " + median(ratios0).toFixed(3) + "." : ""));
-      // A timing error moves a window off the melt, so it can only lower the unshifted ratio. A high one is not explained by clocks,
-      // even when a large shift into idle minutes makes the best fit look good.
-      if (ratios0.length && median(ratios0) > 1.1) c1.say("WARN", "analyzer reads high: median series/panel ratio with no shift is " + median(ratios0).toFixed(3) + " (limit 1.1), which a clock offset cannot explain. The best-fit shift may be hiding a scale error.");
+      c1.say("PASS", "median series/panel ratio after the fit " + medianRatio.toFixed(3) + " (for information; the 0.9-1.1 rule applies to the ratio before any shift).");
     }
     // 2. window total
     const c2 = check(2, "Window total (whole run vs sum of panel differences)");
@@ -667,9 +677,9 @@
     c7.say(spacingBad ? "WARN" : "PASS", "sampling step " + n1(ps.step) + " min (expected 1), " + ps.missing + " missing minute(s) in " + ps.gaps.length + " gap(s), " + ps.duplicates + " duplicate(s), " + ps.skipped + " skipped row(s) (expected 0).");
     if (!ps.dated) c7.say("WARN", "future dates not checked: the series has clock times only (0 dated readings).");
     else c7.say(ps.future ? "FAIL" : "PASS", ps.future + " reading(s) later than the current time (threshold 0)" + (ps.future ? ": check the instrument clock." : "."));
-    const outside = rows.filter(r => !inside(win(r)));
-    c7.say(outside.length ? "FAIL" : "PASS", outside.length + " of " + rows.length + " heat(s) fall outside the series (threshold 0)" + (outside.length ? ": heat " + outside.map(r => r.heat).join(", ") + ". Check the day offset and clocks." : "."));
-    const holes = rows.filter(r => { const w = win(r); if (!inside(w)) return false; for (let i = w.a; i < w.b; i++) if (!mask[i]) return true; return false; });
+    const outside = rows.filter((r, i) => !inside(fitted[i]));
+    c7.say(outside.length ? "FAIL" : "PASS", outside.length + " of " + rows.length + " heat(s) fall outside the series after the fitted shift (threshold 0)" + (outside.length ? ": heat " + outside.map(r => r.heat).join(", ") + ". Check the day offset and clocks." : "."));
+    const holes = rows.filter((r, i) => inside(fitted[i]) && unread(fitted[i]) > 0);
     if (holes.length) c7.say("WARN", holes.length + " heat(s) contain minutes with no reading, counted as 0 kW (threshold 0): heat " + holes.map(r => r.heat).join(", ") + ".");
     // 8. heat log consistency
     const c8 = check(8, "Heat log (panel chain, differences, charge weights)");
@@ -700,17 +710,40 @@
     }
     checks.forEach(c => delete c.say);
     const verdict = checks.reduce((v, c) => rank[c.status] > rank[v] ? c.status : v, "PASS");
-    return { verdict, checks, heats, medianRatio, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
+    return { verdict, checks, heats, medianRatio, medianRatio0, commonShift: ratios.length ? common : null, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
   }
   function checksReportText(R, date) {
     const f = (x, d) => x == null ? "-" : x.toFixed(d), pad = (s, n) => String(s).padEnd(n);
     const out = ["HeatLedger data checks" + (date ? " - " + date : ""), "Overall verdict: " + R.verdict,
       "Inputs: rated " + R.inputs.rated + " kW, capacity " + R.inputs.capacity + " t, nominal voltage " + R.inputs.vnom + " V, heat-log day offset " + R.inputs.dayOffset, ""];
     R.checks.forEach(c => { out.push("[" + c.status + "] " + c.n + ". " + c.title); c.messages.forEach(m => out.push("    " + m)); });
-    out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("shift min", 11) + pad("diff %", 9) + "result");
-    R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(h.shift == null ? "-" : (h.shift > 0 ? "+" : "") + h.shift, 11) + pad(f(h.diffPct, 1), 9) + h.status));
-    out.push("Median series/panel ratio: " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
+    out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("shift min", 11) + pad("jitter", 8) + pad("diff %", 9) + "result");
+    R.heats.forEach(h => out.push(pad(h.heat, 8) + pad(h.start + "-" + h.tap, 14) + pad(f(h.series, 1), 12) + pad(f(h.panel, 1), 12) + pad(h.shift == null ? "-" : (h.shift > 0 ? "+" : "") + h.shift, 11) + pad(h.jitter == null ? "-" : (h.jitter > 0 ? "+" : "") + h.jitter, 8) + pad(f(h.diffPct, 1), 9) + h.status));
+    out.push("Common shift: " + (R.commonShift == null ? "-" : (R.commonShift > 0 ? "+" : "") + R.commonShift) + " min", "Median series/panel ratio: before any shift " + f(R.medianRatio0, 3) + ", after the fit " + f(R.medianRatio, 3), "", "These checks read the data and never edit it. A PASS means the files are consistent with each other, not that either meter is calibrated.");
     return out.join("\n") + "\n";
+  }
+
+  // ---- product footprint export: electricity-based, per heat ----
+  const FOOTPRINT_HEADER = "Electricity-based footprint (grid). Not a CBAM declaration.";
+  const FP_COLS = ["heat_id", "heat_no", "date", "grade", "charge_weight_kg", "kwh", "kwh_per_t", "emission_factor_tco2_per_mwh", "emission_factor_label", "kgco2e_per_t",
+    "kwh_uncertainty", "kwh_per_t_uncertainty", "kgco2e_per_t_uncertainty", "meter_accuracy_pct", "ct_accuracy_pct", "boundary_error_min", "boundary_error_kwh", "charge_weight_error_kg",
+    "unverified", "data_check_verdict", "method", "receipt_hash", "chain_head_hash"];
+  function dayDate(day0, minutes) { // date of an absolute minute counted from 00:00 on day0 ("YYYY-MM-DD"); "" when day0 is unknown
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day0 || "")); if (!m) return "";
+    return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + Math.floor(minutes / 1440))).toISOString().slice(0, 10);
+  }
+  // x: {method: "meter series"|"heat log", verdict, ef, efLabel, unc, head, rows: [{id, heatNo, date, grade, tonnes, kwh, perT, kgPerT, u, unverified, hash}]}
+  function footprint(x) {
+    const r1 = v => +(+v).toFixed(1);
+    const heats = x.rows.map(r => ({ heat_id: r.id, heat_no: r.heatNo || "", date: r.date || "", grade: r.grade || "", charge_weight_kg: +(r.tonnes * 1000).toFixed(3), kwh: r1(r.kwh), kwh_per_t: r1(r.perT),
+      emission_factor_tco2_per_mwh: x.ef, emission_factor_label: x.efLabel, kgco2e_per_t: r1(r.kgPerT), kwh_uncertainty: r1(r.u.kwh), kwh_per_t_uncertainty: r1(r.u.kwh_per_t), kgco2e_per_t_uncertainty: r1(r.u.kgco2e_per_t),
+      meter_accuracy_pct: x.unc.meter_pct, ct_accuracy_pct: x.unc.ct_pct, boundary_error_min: x.unc.boundary_min, boundary_error_kwh: r1(r.u.boundaryKwh), charge_weight_error_kg: x.unc.weight_kg,
+      unverified: !!r.unverified, data_check_verdict: x.verdict, method: x.method, receipt_hash: r.hash, chain_head_hash: x.head }));
+    const cell = v => { let s = v === true ? "UNVERIFIED" : v === false ? "" : String(v);
+      if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // text from a user file must not run as a spreadsheet formula
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    return { csv: [FOOTPRINT_HEADER, FP_COLS.join(",")].concat(heats.map(h => FP_COLS.map(k => cell(h[k])).join(","))).join("\r\n") + "\r\n",
+      json: JSON.stringify({ header: FOOTPRINT_HEADER, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head, heats }, null, 2) };
   }
 
   // ---- printable pilot report (self-contained HTML string: inline CSS, no external requests) ----
@@ -719,6 +752,9 @@
     const f0 = x => Math.round(x), f1 = x => Number(x).toFixed(1), clock = m => { m = Math.round(m); return String(Math.floor(m / 60) % 24).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0") + (m >= 1440 ? " +" + Math.floor(m / 1440) + "d" : ""); };
     const pm = (v, u) => u == null ? v : v + " ± " + u.toFixed(1), U = d.unc;
     const S = d.stats, ef = d.ef, tile = (v, l) => '<div class="t"><b>' + v + "</b><span>" + l + "</span></div>";
+    const fpBtn = (f, ext, mime) => '<button data-t="' + encodeURIComponent(f[ext]) + '" data-mime="' + mime + '" data-name="heatledger_footprint_' + esc(f.method.replace(/ /g, "_")) + "." + ext +
+      '" onclick="var a=document.createElement(\'a\');a.setAttribute(\'href\',\'data:\'+this.dataset.mime+\';charset=utf-8,\'+this.dataset.t);a.setAttribute(\'download\',this.dataset.name);a.click()">Product footprint export: ' + ext.toUpperCase() + ", " + esc(f.method) + "</button>";
+    const fps = (d.footprints || []).map(f => '<div style="margin-top:6px">' + fpBtn(f, "csv", "text/csv") + fpBtn(f, "json", "application/json") + "</div>").join("");
     let h = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>HeatLedger pilot report ' + esc(d.date) + "</title><style>" +
       "@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:11pt/1.4 system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#111;background:#fff;margin:0;padding:18px;max-width:190mm}" +
       "h1{font-size:20pt;margin:0 0 2px}h2{font-size:13pt;margin:16px 0 6px;border-bottom:1px solid #999;padding-bottom:2px}.m{color:#444;font-size:10pt}" +
@@ -727,7 +763,7 @@
       ".h{font-family:ui-monospace,Consolas,monospace;font-size:8pt;word-break:break-all}.box{border:1.5px solid #333;border-radius:6px;padding:8px 12px;margin-top:14px;break-inside:avoid}" +
       ".w{border:1px solid #a60;background:#fff4e5;padding:4px 8px;margin:6px 0;font-size:10pt}tr{break-inside:avoid}.bar{margin-bottom:12px}button{font:inherit;padding:8px 16px;margin-right:8px;cursor:pointer}" +
       "@media print{.noprint{display:none}body{padding:0;max-width:none}}</style></head><body>" +
-      '<div class="bar noprint"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">Close</button> <span class="m">Generated in your browser; nothing was uploaded.</span></div>' +
+      '<div class="bar noprint"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">Close</button> <span class="m">Generated in your browser; nothing was uploaded.</span>' + fps + (fps ? '<div class="m">' + esc(FOOTPRINT_HEADER) + "</div>" : "") + "</div>" +
       "<h1>HeatLedger pilot report</h1><div class=m>Date: " + esc(d.date) + "</div>" +
       '<div class="m"><b>Data source:</b> ' + esc(d.source) + "</div>" +
       "<h2>Summary</h2><div class=g>" + tile(S.all.n, "heats") + tile(S.all.tonnes.toFixed(2) + " t", "metal") + tile(f0(S.all.kwh) + " kWh", "energy") +
@@ -765,5 +801,5 @@
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
     describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
-    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty };
+    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate };
 });
