@@ -434,6 +434,29 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(!/(src|href)\s*=|@import|url\(|<link|<script/i.test(repF), "report with export still loads nothing external");
   ok(E.parseSeries(clean.series, { now }).startAbs === Date.UTC(2026, 0, 5, 6, 0) / 60000, "series keeps its first date");
 }
+// ---- 500 kg preset (SYNTHETIC): Python vs JavaScript parity on inputs exported by heatledger_500kg.py ----
+{
+  const f5 = require("./fixtures500.json"), D = require("./data500.js"), P = E.PRESET_500;
+  const same = c => Object.keys(c).every(k => P[k] === c[k]);
+  ok(same(f5.constants) && same(D.constants) && Object.keys(f5.constants).length === 19, "preset constants match Python: " + JSON.stringify(Object.keys(f5.constants).filter(k => P[k] !== f5.constants[k])));
+  ok(P.hold_kw === null && P.fixed === null, "no holding power or overhead is picked in the preset");
+  ok(f5.days.length === 16 && new Set(f5.days.map(d => d.hold_kw + "/" + d.fixed)).size === 16, "one parity day per swept combination");
+  f5.days.forEach((f, k) => {
+    const cfg = Object.assign({}, P, { hold_kw: f.hold_kw, fixed: f.fixed }), heats = E.planDP(f.q, f.d, cfg);
+    ok(f.q.length >= 12 && JSON.stringify(heats) === JSON.stringify(f.plan), "500 plan " + k + " " + JSON.stringify(heats) + " vs " + JSON.stringify(f.plan));
+    const ev = E.evaluate(heats, f.q, f.d, f.noise, cfg), eb = E.evaluate(f.base, f.q, f.d, f.noise, cfg);
+    ok(near(ev.kwh, f.plan_kwh, 1e-9) && near(ev.cost, f.plan_cost, 1e-9) && near(ev.late, f.plan_late, 1e-9) && near(ev.hold_h, f.plan_hold_h, 1e-9), "500 planned eval " + k);
+    ok(near(eb.kwh, f.base_kwh, 1e-9) && near(eb.cost, f.base_cost, 1e-9) && near(eb.late, f.base_late, 1e-9) && near(eb.hold_h, f.base_hold_h, 1e-9), "500 baseline eval " + k);
+  });
+  for (let s = 1; s <= 200; s++) { const { q, d } = E.makeDay500(E.makeRng(s));
+    if (!(q.length >= 12 && q.length <= 14 && q.every(x => x >= 0.465 && x <= 0.515) && d.every((x, i) => !i || x - d[i - 1] >= 45))) { ok(false, "500 demand out of range, seed " + s); break; } }
+  // the published grid follows its own rule, and a second generator (JavaScript) agrees with it in size
+  const cells = [].concat.apply([], D.grid);
+  ok(cells.length === 16 && D.seeds === 7 && D.working_days === 78 && cells.every(c => c.pays === (c.save_mean > D.pays_above_kwh_t && c.save_min > 0 && !c.planner_later) && c.recommend === (c.pays ? "planner" : "receipt-only")), "grid recommendations follow the stated rule");
+  const cfg = Object.assign({}, P, { hold_kw: 100, fixed: 40 }), js = E.summarize(E.study(45, 1, cfg, null, E.makeDay500), cfg), py = D.grid[1][2];
+  ok(Math.abs(js.save_kwh_t - py.save_mean) < 0.2 * Math.abs(py.save_mean) + 2, "JS study of one cell is close to Python: " + js.save_kwh_t.toFixed(1) + " vs " + py.save_mean.toFixed(1));
+  console.log("500 kg parity: 16 days; JS cell hold 100 / overhead 40 saves " + js.save_kwh_t.toFixed(1) + " kWh/t, Python 7-seed mean " + py.save_mean.toFixed(1) + "; paying cells " + cells.filter(c => c.pays).length + "/16");
+}
 // study smoke: planner should beat baseline on kWh/t
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);
 console.log("JS study (own RNG): save kWh/t", sm.save_kwh_t.toFixed(1), "hold b/p", sm.b.hold_h_day.toFixed(1), sm.p.hold_h_day.toFixed(1), "late b/p", sm.b.late_min_day.toFixed(1), sm.p.late_min_day.toFixed(1));

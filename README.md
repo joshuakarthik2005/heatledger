@@ -18,6 +18,7 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `heatledger_results.json` | Every number quoted in the statement and deck |
 | `make_replay.py`, `live_heat_H01.json` | Render the replay clip from the simulated heat |
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
+| `heatledger_500kg.py`, `results/` | 500 kg foundry scenario (synthetic): sweep, break-even grid and results |
 | `design/` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains) |
 
 ## Architecture
@@ -72,6 +73,82 @@ Energy saving: 14.2 kWh/t (2.4%); 15.0 +/- 0.6 over 7 seeds; 15.5 with grade rul
 **Where scheduling does not pay:** at 50 kW holding the planner saves energy only when per-heat overhead is below roughly 50 kWh; the sensitivity grid goes to -6.5 kWh/t. See section 7 of the problem statement.
 
 **With contracted solar** (grid kgCO2e/t, baseline schedule / solar-aware planner): 150 kW 382.0 / 381.6; 300 kW 360.0 / 359.1; 600 kW 320.9 / 315.3. The cut comes from the solar supply, not from scheduling.
+
+## 500 kg foundry scenario (SYNTHETIC)
+
+> **Synthetic. Holding power and per-heat overhead are not measured for this furnace**, so both are swept and neither is picked. Capacity (0.5 t), rating (550 kW), 12-14 heats a day, 465-515 kg charges and 600-700 kWh/t are plant-reported and unaudited.
+
+**Read these first.**
+
+- With the main assumptions the planner pays in all 16 combinations, but that rests on two other things nobody has measured: the operator has metal ready 10-50 minutes early, and pours are at least 45 minutes apart.
+- If the operator already has metal ready only 0-10 minutes early, the planner does not pay at 20 kW holding (+0.7 kWh/t).
+- If pours can be 40 minutes apart (less than the longest melt plus tapping), the planner pours later than the operator, and every holding value is receipt-only. With a 5-minute planner step this reaches 1.61 late pours a day.
+- Per-heat overhead makes almost no difference to the saving. Each charge is a full heat, so the planner cannot merge or split heats and saves only holding time. Overhead changes the total kWh/t only.
+- Only 5 of the 16 combinations give a modelled whole-heat figure inside the reported 600-700 kWh/t.
+
+### Constants
+
+| Constant | Value | How it was chosen |
+|---|---|---|
+| Capacity; largest charge | 0.5 t; 0.515 t | plant-reported; charges above capacity as reported |
+| Melting power | 550 kW | plant-reported rating; melting at the rating is an assumption |
+| Heats per day; charge | 12-14; 465-515 kg, uniform | plant-reported ranges; the uniform spread is assumed |
+| Melt energy | 540 kWh/t | assumed so a whole heat lands near 650 kWh/t mid-sweep: 650 less 20 (mean unobservable noise, 0-40) less about 82 (40 kWh overhead on 0.49 t) less a few kWh/t of holding. One value for all combinations |
+| Holding power; overhead | 20, 50, 100, 150 kW; 0, 40, 90, 120 kWh | swept, not measured |
+| Pour times | 07:00-19:00, at least 45 min apart | assumed; 45 is the first multiple of 5 above the longest melt (30.3 min) plus 10 min tapping |
+| Operator habit | metal ready 10-50 min before the pour | assumed |
+| Planner start step | 1 min | same time resolution as the operator (the 3 t reference uses 10) |
+| Tariff, tap time, late penalty, shiftable window, emission factor | as the 3 t reference | assumed |
+
+"Scheduling pays" means: mean saving above 3 kWh/t, no seed negative, and no more pours late (by over half a minute) than the operator.
+
+![500 kg break-even grid, synthetic](results/500kg_breakeven.png)
+
+### Break-even grid: 7 seeds, 78 working days each
+
+Cells show mean saving in kWh/t [lowest seed, highest seed], then whole-heat kWh/t under the operator habit.
+
+| Overhead per heat | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 0 kWh | +6.5 [+6.3, +6.9]; 569 (outside band) | +19.1 [+18.5, +19.6]; 581 (outside band) | +39.7 [+38.3, +40.6]; 602 | +59.6 [+57.5, +60.8]; 623 |
+| 40 kWh | +5.9 [+5.7, +6.2]; 650 | +19.0 [+18.4, +19.6]; 663 | +38.6 [+37.2, +39.6]; 683 | +59.6 [+57.5, +60.8]; 704 (outside band) |
+| 90 kWh | +5.2 [+4.7, +5.7]; 752 (outside band) | +19.0 [+18.4, +19.6]; 765 (outside band) | +38.5 [+37.2, +39.6]; 786 (outside band) | +59.6 [+57.5, +60.8]; 806 (outside band) |
+| 120 kWh | +4.8 [+4.3, +5.2]; 814 (outside band) | +19.0 [+18.4, +19.6]; 826 (outside band) | +38.5 [+37.2, +39.6]; 847 (outside band) | +59.6 [+57.5, +60.8]; 867 (outside band) |
+
+Holding hours per day (operator, then planner) and late pours per day:
+
+| Overhead per heat | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 0 kWh | 2.64 to 0.56 h; late 0.00 to 0.00 | 2.64 to 0.21 h; late 0.00 to 0.00 | 2.64 to 0.10 h; late 0.00 to 0.00 | 2.64 to 0.10 h; late 0.00 to 0.00 |
+| 40 kWh | 2.64 to 0.75 h; late 0.00 to 0.00 | 2.64 to 0.21 h; late 0.00 to 0.00 | 2.64 to 0.17 h; late 0.00 to 0.00 | 2.64 to 0.10 h; late 0.00 to 0.00 |
+| 90 kWh | 2.64 to 0.97 h; late 0.00 to 0.00 | 2.64 to 0.22 h; late 0.00 to 0.00 | 2.64 to 0.18 h; late 0.00 to 0.00 | 2.64 to 0.10 h; late 0.00 to 0.00 |
+| 120 kWh | 2.64 to 1.10 h; late 0.00 to 0.00 | 2.64 to 0.22 h; late 0.00 to 0.00 | 2.64 to 0.18 h; late 0.00 to 0.00 | 2.64 to 0.10 h; late 0.00 to 0.00 |
+
+### Where it does not pay
+
+![500 kg conditions, synthetic](results/500kg_conditions.png)
+
+Operator habit (overhead 40 kWh):
+
+| Metal ready before pour | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 0-10 min | +0.7 **receipt-only** | +5.9 | +12.5 | +20.5 |
+| 5-25 min | +3.5 | +13.0 | +26.7 | +41.7 |
+| 10-50 min | +5.9 | +19.0 | +38.6 | +59.6 |
+| 20-70 min | +7.9 | +23.9 | +48.4 | +74.2 |
+
+Pour schedule and planner step (overhead 40 kWh, habit 10-50 min):
+
+| Closest pour gap / planner step | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 45 min / 1 min | +5.9; late 0.00/day | +19.0; late 0.00/day | +38.6; late 0.00/day | +59.6; late 0.00/day |
+| 45 min / 5 min | +5.2; late 0.00/day | +17.1; late 0.00/day | +35.3; late 0.00/day | +54.8; late 0.00/day |
+| 40 min / 1 min | +4.3; late 0.25/day **receipt-only** | +15.0; late 0.25/day **receipt-only** | +30.8; late 0.25/day **receipt-only** | +47.4; late 0.25/day **receipt-only** |
+| 40 min / 5 min | +3.8; late 1.61/day **receipt-only** | +13.7; late 1.61/day **receipt-only** | +28.3; late 1.61/day **receipt-only** | +43.5; late 1.61/day **receipt-only** |
+
+**What to do:** use receipt-only mode until holding power, overhead, how early metal is really ready and how close pours fall have been measured. The grid says what would follow from each value; it does not say which value this furnace has.
+
+Reproduce with `python heatledger_500kg.py` (several minutes). The studio shows the same numbers under Break-even, "500 kg foundry".
 
 ## Run it
 

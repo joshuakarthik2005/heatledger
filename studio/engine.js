@@ -8,6 +8,11 @@
   const BASE = { cap: 3.0, e_melt: 506.0, fixed: 60.0, hold_kw: 100.0, p_melt: 1500.0, tariff: 7.0,
     lead: 240, late_pen: 500.0, grid: 10, ef: 0.710, tap: 10, buf_lo: 10, buf_hi: 50 };
 
+  // 500 kg foundry preset, SYNTHETIC; mirrors heatledger_500kg.py. Capacity, rating, heats/day and charge range are
+  // plant-reported (unaudited). Holding power and per-heat overhead are NOT measured: null here, to be swept or entered.
+  const PRESET_500 = Object.assign({}, BASE, { cap: 0.5, cap_max: 0.515, p_melt: 550.0, e_melt: 540.0, grid: 1, buf_lo: 10, buf_hi: 50, hold_kw: null, fixed: null,
+    pour_from: 420, pour_to: 1140, min_gap: 45, heats_lo: 12, heats_hi: 14, charge_lo: 0.465, charge_hi: 0.515 });
+
   // ---- number helpers (match Python) ----
   function pyround(x) { // round half to even, integer result
     const f = Math.floor(x), d = x - f;
@@ -53,6 +58,16 @@
     return { q, d, noise: rng.uniform(0, 40) };
   }
 
+  // 500 kg demand: each pour-due item is one whole furnace charge, so heats cannot be merged or split
+  function makeDay500(rng, gap) {
+    const P = PRESET_500, n = rng.int(P.heats_lo, P.heats_hi + 1), q = [], d = [], g = gap === undefined ? P.min_gap : gap;
+    for (let i = 0; i < n; i++) q.push(rnd(rng.uniform(P.charge_lo, P.charge_hi), 3));
+    for (let i = 0; i < n; i++) d.push(pyround(rng.uniform(P.pour_from, P.pour_to) / 5) * 5);
+    d.sort((x, y) => x - y);
+    for (let k = 1; k < n; k++) d[k] = Math.max(d[k], d[k - 1] + g);
+    return { q, d, noise: rng.uniform(0, 40) };
+  }
+
   // ---- policies ----
   function baselinePlan(q, d, rng, cfg) {
     const n = q.length, heats = []; let i = 0, prevEnd = 0;
@@ -67,7 +82,7 @@
   }
 
   function planDP(q, d, cfg) {
-    const n = q.length, CAP = cfg.cap, G = cfg.grid, memo = new Map();
+    const n = q.length, CAP = cfg.cap_max || cfg.cap, G = cfg.grid, memo = new Map(); // cap_max: allowed overfill
     function f(i, tfree) {
       if (i === n) return [0.0, []];
       const key = i * 100000 + tfree; if (memo.has(key)) return memo.get(key);
@@ -105,11 +120,11 @@
     return { kwh, cost, hold_h: holdH, late, heats: heats.length, fill: fill / heats.length, recs };
   }
 
-  function study(days, seed, cfg, planCfg) {
+  function study(days, seed, cfg, planCfg, dayFn) {
     const rng = makeRng(seed), out = [];
     for (let day = 0; day < days; day++) {
       if (day % 7 === 6) continue;
-      const { q, d, noise } = makeDay(rng);
+      const { q, d, noise } = (dayFn || makeDay)(rng);
       const brng = makeRng(Math.floor(rng.u() * 2147483648));
       const b = evaluate(baselinePlan(q, d, brng, cfg), q, d, noise, cfg);
       const p = evaluate(planDP(q, d, planCfg || cfg), q, d, noise, cfg);
@@ -842,5 +857,5 @@
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
     describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
-    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom };
+    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500 };
 });

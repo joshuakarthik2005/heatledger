@@ -29,11 +29,23 @@
  <div class="card"><h2>90-day study (78 working days)</h2><button class="act" id="runStudy">Run study</button> <span class="mut" id="studyNote"></span><div class="row" id="studyTiles" style="margin-top:10px"></div></div>
 </section>
 <section id="t3">
+ <div class="card"><label>Furnace model</label><select id="preset"><option value="ref">3 t reference model (synthetic)</option><option value="500">500 kg foundry (synthetic)</option></select></div>
+ <div id="refBox">
  <div class="card"><h2>Does scheduling pay at your furnace? Break-even grid</h2>
  <p class="mut">kWh/t saved by the planner (45-day study, seed 1) for different true values of holding power and per-heat overhead. Negative means scheduling does not pay; use receipt-only mode.</p>
  <button class="act" id="runGrid">Compute grid</button> <span class="mut" id="gridNote"></span><div id="grid" style="margin-top:10px"></div></div>
  <div class="card"><h2>Check your own furnace</h2><div class="row"><div><label>Holding power kW (from calibration)</label><input id="ch" type="number" value="80"></div><div><label>Fixed overhead kWh/heat</label><input id="cf" type="number" value="75"></div><div style="align-self:end"><button class="act" id="chk">Check</button></div></div><p id="chkOut" style="margin-top:10px"></p></div>
  <div class="card"><h2>Model assumptions</h2><div class="tw"><table id="assump"></table></div></div>
+ </div>
+ <div id="box500" style="display:none">
+  <div class="banner" style="margin:0 0 14px">Synthetic: holding power and overhead unmeasured for this furnace</div>
+  <div class="card"><h2>500 kg foundry: where does scheduling pay?</h2><p class="mut" id="n500"></p><div class="tw" id="grid500"></div><p id="sum500"></p></div>
+  <div class="card"><h2>The answer also depends on two other unmeasured things</h2><h3>How early the operator has metal ready (overhead 40 kWh)</h3><div class="tw" id="hab500"></div>
+   <h3 style="margin-top:12px">How tight the pour schedule is, and how finely the planner sets start times (overhead 40 kWh)</h3><div class="tw" id="tim500"></div></div>
+  <div class="card"><h2>Try a value pair in your browser</h2><div class="row"><div><label>Holding power kW (not measured)</label><input id="h500" type="number" min="1" placeholder="e.g. 50"></div><div><label>Overhead kWh/heat (not measured)</label><input id="f500" type="number" min="0" placeholder="e.g. 40"></div><div style="align-self:end"><button class="act" id="chk500">Check</button></div></div>
+   <p id="out500" style="margin-top:10px"></p><p class="note">One seed, 39 working days, this browser's random generator: rougher than the table above, which is from 7 seeds in Python.</p></div>
+  <div class="card"><h2>500 kg model constants</h2><div class="tw"><table id="assump500"></table></div></div>
+ </div>
 </section>
 <section id="t4">
  <div class="seg" id="modes"><button class="on" data-m="mLog">Heat log CSV</button><button data-m="mSer">1-minute meter series CSV</button></div>
@@ -86,4 +98,4 @@
  <p class="mut" id="fpNote"></p></div>
 </section>
 </main>
-<script src="engine.js"></script><script src="app.js"></script></body></html>
+<script src="engine.js"></script><script src="data500.js"></script><script src="app.js"></script></body></html>

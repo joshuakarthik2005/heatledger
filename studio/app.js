@@ -80,6 +80,38 @@
     $("chkOut").innerHTML = s > 3 ? "Predicted saving <b class=ok>" + f1(s) + " kWh/t</b>: scheduling pays in this model. Planner mode." : s > 0 ? "Predicted saving <b>" + f1(s) + " kWh/t</b>: marginal. Start with receipts, decide after calibration." : "Predicted saving <b class=bad>" + f1(s) + " kWh/t</b>: scheduling does not pay here. Use receipt-only mode."; };
   $("assump").innerHTML = [["Capacity", "3.0 t"], ["Melt energy", "506 kWh/t"], ["Fixed per heat", "60 kWh (assumption)"], ["Holding power", "100 kW (assumption)"], ["Melt power", "1,500 kW"], ["Tariff", "₹7/kWh; night ×0.90 (22–06); peak ×1.20 (18–22), illustrative"], ["Shiftable window", "240 min"], ["Late penalty", "₹500/min"], ["Emission factor", "0.710 tCO₂/MWh (CEA FY2024-25 v21, provisional)"]].map(r => "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>").join("");
 
+  // ---------- Tab 3, 500 kg preset (SYNTHETIC; table numbers are the Python results in data500.js) ----------
+  (function () {
+    const D = window.HL500, P = E.PRESET_500, C = D && D.constants;
+    const sg = x => (x >= 0 ? "+" : "") + x.toFixed(1);
+    const cell = (c, extra) => '<td style="background:' + (c.pays ? "#1f5a44" : "#6b2a22") + ';white-space:normal;text-align:center"><b>' + sg(c.save_mean) + " kWh/t</b><br>seeds " + sg(c.save_min) + " to " + sg(c.save_max) +
+      "<br>" + (c.pays ? "scheduling pays" : "receipt-only") + (c.planner_later ? " (planner pours later)" : "") + (extra || "") + "</td>";
+    const detail = c => "<br>holding " + c.hold_h_habit.toFixed(2) + " → " + c.hold_h_planned.toFixed(2) + " h/day<br>late pours " + c.late_pours_habit.toFixed(2) + " → " + c.late_pours_planned.toFixed(2) + "/day<br>habit " + c.kwh_t_habit.toFixed(0) + " kWh/t" + (c.in_reported_band ? "" : " (outside 600–700)");
+    const head = first => "<tr><th>" + first + "</th>" + D.holds_kw.map(h => "<th>hold " + h + " kW</th>").join("") + "</tr>";
+    function render() {
+      if (!D) { $("grid500").textContent = "Scenario data did not load."; return; }
+      $("n500").textContent = "Planner saving against operator habit on identical physics: " + D.seeds + " seeds × " + D.working_days + " working days per cell. Scheduling is called worth it only if the mean saving is above " + D.pays_above_kwh_t + " kWh/t, no seed is negative and pours are not later. Capacity, rating, heats per day and charge range are plant-reported and unaudited.";
+      $("grid500").innerHTML = "<table>" + head("Overhead per heat") + D.grid.map((row, i) => "<tr><td>" + D.fixed_kwh[i] + " kWh</td>" + row.map(c => cell(c, detail(c))).join("") + "</tr>").join("") + "</table>";
+      const all = [].concat.apply([], D.grid), pays = all.filter(c => c.pays).length;
+      $("sum500").innerHTML = "<b>" + pays + " of " + all.length + "</b> combinations pay under these assumptions. The next card shows where it does not; there, use receipt-only mode. Nobody has measured which cell this furnace is in: measure holding power and overhead first.";
+      $("hab500").innerHTML = "<table>" + head("Ready before pour (min)") + D.operator_habit_sensitivity_fixed40.map(r => "<tr><td>" + r.buffer_min + "</td>" + r.cells.map(c => cell(c)).join("") + "</tr>").join("") + "</table>";
+      $("tim500").innerHTML = "<table>" + head("Pour gap / planner step (min)") + D.timing_sensitivity_fixed40.map(r => "<tr><td>" + r.min_gap + " / " + r.plan_step + "</td>" + r.cells.map(c => cell(c, "<br>late pours " + c.late_pours_planned.toFixed(2) + "/day")).join("") + "</tr>").join("") + "</table>";
+      $("assump500").innerHTML = [["Capacity", C.cap + " t (charges to " + C.cap_max + " t)", "plant-reported"], ["Rated and melting power", C.p_melt + " kW", "plant-reported rating; melting at rating is assumed"], ["Heats per working day", C.heats_lo + "–" + C.heats_hi, "plant-reported"],
+        ["Charge", Math.round(C.charge_lo * 1000) + "–" + Math.round(C.charge_hi * 1000) + " kg", "plant-reported"], ["Melt energy", C.e_melt + " kWh/t", "assumed, set so a whole heat lands near 650 kWh/t mid-sweep"], ["Holding power", "20–150 kW swept", "NOT measured"], ["Overhead per heat", "0–120 kWh swept", "NOT measured"],
+        ["Operator habit", "ready " + C.buf_lo + "–" + C.buf_hi + " min before the pour", "assumed"], ["Pour times", "07:00–19:00, at least " + C.min_gap + " min apart", "assumed"], ["Planner start step", C.grid + " min", "choice"]].map(r => "<tr><td>" + r[0] + "</td><td>" + r[1] + '</td><td style="white-space:normal;text-align:left">' + r[2] + "</td></tr>").join("");
+    }
+    $("preset").onchange = () => { const is5 = $("preset").value === "500"; $("refBox").style.display = is5 ? "none" : "block"; $("box500").style.display = is5 ? "block" : "none"; if (is5) render(); };
+    $("chk500").onclick = () => {
+      const n = id => $(id).value.trim() === "" ? NaN : +$(id).value, h = n("h500"), f = n("f500");
+      if (!(h > 0 && f >= 0)) { $("out500").textContent = "Enter both values: holding power above 0 (keeping metal hot is never free) and overhead 0 or more. Neither is known for this furnace, so there is no default."; return; }
+      $("out500").textContent = "running…";
+      setTimeout(() => { const cfg = Object.assign({}, P, { hold_kw: h, fixed: f }), out = E.study(45, 1, cfg, null, E.makeDay500), s = E.summarize(out, cfg);
+        const pours = k => out.reduce((a, o) => a + o[k].recs.filter(r => r.ready - r.first_due > 0.5).length, 0) / out.length, later = pours("p") > pours("b") + 0.005;
+        $("out500").innerHTML = "Synthetic result: saving <b>" + sg(s.save_kwh_t) + " kWh/t</b>, holding " + s.b.hold_h_day.toFixed(2) + " → " + s.p.hold_h_day.toFixed(2) + " h/day, late pours " + pours("b").toFixed(2) + " → " + pours("p").toFixed(2) + "/day (" + s.b.late_min_day.toFixed(1) + " → " + s.p.late_min_day.toFixed(1) + " min/day). " +
+          (s.save_kwh_t > 3 && !later ? "<b class=ok>Scheduling pays</b> in this model." : "<b class=bad>Use receipt-only mode</b>" + (later ? " (the planner pours later)." : " (saving is 3 kWh/t or less).")); }, 30);
+    };
+  })();
+
   // ---------- Tab 4 ----------
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const abs = m => clock(m) + (m >= 1440 ? " +" + Math.floor(m / 1440) + "d" : "");

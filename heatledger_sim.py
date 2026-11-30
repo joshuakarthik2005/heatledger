@@ -112,7 +112,7 @@ def baseline_plan(q, d, rng, cfg, g=None):
 
 def plan_dp(q, d, cfg, g=None):
     """Exact dynamic programme over contiguous pour groups and 15-min start slots."""
-    n = len(q); CAP = cfg["cap"]; G = cfg["grid"]
+    n = len(q); CAP = cfg.get("cap_max", cfg["cap"]); G = cfg["grid"]
 
     @functools.lru_cache(maxsize=None)
     def f(i, tfree):
@@ -155,7 +155,9 @@ def plan_dp(q, d, cfg, g=None):
                     best = (tot, ((i, j, float(s)),) + sub[1])
         return best
 
-    return list(f(0, 0)[1])
+    plan = list(f(0, 0)[1])
+    f.cache_clear()  # f refers to itself, so without this the cache stays until a garbage-collection pass
+    return plan
 
 
 # ---------------- ground-truth accounting (same physics for both) ----------------
@@ -194,13 +196,13 @@ def make_grades(n, seed, day):
     return g
 
 
-def simulate(days, seed, cfg, plan_cfg=None):
+def simulate(days, seed, cfg, plan_cfg=None, day_fn=make_day):
     rng = np.random.default_rng(seed)
     out = []
     for day in range(days):
         if day % 7 == 6:       # Sunday off
             continue
-        q, d, noise = make_day(rng)
+        q, d, noise = day_fn(rng)
         g = make_grades(len(q), seed, day)
         brng = np.random.default_rng(int(rng.integers(1 << 31)))
         b = evaluate(baseline_plan(q, d, brng, cfg, g), q, d, noise, cfg, g)
