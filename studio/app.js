@@ -145,9 +145,11 @@
   }
   $("calc").onclick = calc; $("sample").onclick = () => { $("csv").value = SAMPLE; calc(); };
   $("file").onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(t => { $("csv").value = t; calc(); }); };
-  const q = v => /[",\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
+  const q = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // text from a user file must not run as a spreadsheet formula
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const bom = csv => E.withBom(csv, $("bom").checked);
   $("dl").onclick = () => { if (!lastRows.length) return; const S = lastSet, ef = S.ef, u = S.unc, csv = "heat,grade,window,tonnes,kwh,kwh_per_t,rs_per_t,kgco2e_per_t,hold_min,remarks,flagged,prev_hash,hash,kwh_pm,kwh_per_t_pm,kgco2e_per_t_pm,ef_tco2_per_mwh,ef_label,meter_pct,ct_pct,boundary_min,weight_kg\n" + lastRows.map(g => [q(g.heat), q(g.grade), abs(g.start) + "-" + abs(g.tap), g.tonnes, g.kwh, g.perT.toFixed(1), Math.round(g.rsT), (g.perT * ef).toFixed(1), g.hold == null ? "" : g.hold, q(g.remarks), g.flagged ? 1 : 0, g.prev, g.hash, g.unc.kwh.toFixed(1), g.unc.kwh_per_t.toFixed(1), g.unc.kgco2e_per_t.toFixed(1), ef, q(S.efLabel), u.meter_pct, u.ct_pct, u.boundary_min, u.weight_kg].join(",")).join("\n");
-    download("heatledger_receipts.csv", csv, "text/csv"); };
+    download("heatledger_receipts.csv", bom(csv), "text/csv"); };
 
   // --- mode 2: meter series ---
   let SER = null, mtTouched = false;
@@ -297,7 +299,7 @@
   const fpExport = (ext, mime) => () => {
     const kind = $("mSer").style.display !== "none" ? "meter series" : "heat log", f = footprintOf(kind);
     if (!f) { $("fpNote").textContent = kind === "meter series" ? "Issue meter-series receipts first." : "Compute receipts from a heat log first."; return; }
-    download("heatledger_footprint_" + kind.replace(/ /g, "_") + "." + ext, f[ext], mime);
+    download("heatledger_footprint_" + kind.replace(/ /g, "_") + "." + ext, ext === "csv" ? bom(f.csv) : f.json, mime);
     $("fpNote").textContent = "Exported " + f.rows.length + " heat(s), method: " + kind + (f.rows.some(r => !r.date) ? ". Dates are blank: enter the date of the first day in Receipt settings, then compute or issue again." : ".");
   };
   $("fpCsv").onclick = fpExport("csv", "text/csv"); $("fpJson").onclick = fpExport("json", "application/json");
@@ -307,7 +309,7 @@
     const note = $("repNote"); if (!lastRows.length || !lastStats) { note.textContent = "Compute receipts from a heat log first (Heat log CSV mode), then open the report."; return; }
     const ef = lastSet.ef, d = new Date(), pad = n => String(n).padStart(2, "0"), I = SER && SER.issued;
     const data = { date: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), source: $("srcLabel").value || "user-supplied heat log, unaudited", ef,
-      efSource: lastSet.efLabel, efCustom: lastSet.custom, unc: lastSet.unc, seriesRows: I ? I.R.rows : null, footprints: [footprintOf("heat log"), footprintOf("meter series")].filter(Boolean),
+      efSource: lastSet.efLabel, efCustom: lastSet.custom, unc: lastSet.unc, seriesRows: I ? I.R.rows : null, footprints: [footprintOf("heat log"), footprintOf("meter series")].filter(Boolean).map(f => Object.assign(f, { csv: bom(f.csv) })),
       stats: E.logStats(lastRows, ef), rows: lastRows, hasGrade: lastRows.some(r => r.grade), hasRemarks: lastRows.some(r => r.remarks), anchor: lastRows[lastRows.length - 1].full,
       calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null, seriesUnverified: !!(I && I.unverified),
       seriesInfo: I ? SER.ps.n + " readings, " + (SER.ps.step === 1 ? "1-minute" : SER.ps.step + "-minute") + ", " + (SER.ps.p.length / 60).toFixed(1) + " h; nameplate " + $("np").value + " kW, melt threshold " + SER.mt + " kW, holding estimate " + $("he").value + " kW; " + I.R.rows.length + " heats receipted" : "" };

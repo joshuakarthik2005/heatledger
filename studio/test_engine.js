@@ -319,8 +319,10 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   const draws = (k, seed) => { const r = E.makeRng(seed); return Array.from({ length: 6 }, () => r.int(-k, k + 1)); };
   let notPass = 0; for (let s = 1; s <= 100; s++) { const R = moved(draws(2, s)); if (R.verdict !== "PASS" || R.heats.some(h => Math.abs(h.jitter) > 2)) notPass++; }
   ok(notPass === 0, "random per-heat shifts up to 2 min pass in 100 of 100 draws, not passing: " + notPass);
+  // CHANGED EXPECTATION: with the shift taken from edges, alternating +/- shifts have a median edge offset of 0 and the +/-2 min
+  // jitter leaves at most 2 min (4.4% of 45 min) per heat, so this draw now passes. The earlier energy fit warned on it.
   const W = moved([4, -4, 3, -4, 4, -3]);
-  ok(st(W, 1) === "WARN" && W.verdict === "WARN" && W.heats.some(h => h.status === "WARN") && W.heats.every(h => Math.abs(h.shift - W.commonShift) <= 2), "alternating shifts up to 4 min warn: " + show(W));
+  ok(W.commonShift === 0 && W.verdict === "PASS" && W.heats.every(h => Math.abs(h.jitter) <= 2 && Math.abs(h.diffPct) < 6), "alternating shifts up to 4 min are absorbed: " + show(W));
   const tally = { PASS: 0, WARN: 0, FAIL: 0 }; for (let s = 1; s <= 100; s++) tally[st(moved(draws(4, s)), 1)]++;
   ok(tally.PASS > 0 && tally.WARN + tally.FAIL > 0, "random draws up to 4 min are not all caught: " + JSON.stringify(tally));
   [1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len: 45 }));
@@ -332,10 +334,34 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   [30, 35, 45].forEach(len => [0.8, 1.18, 1.5].forEach(k => { const R = run(make({ scale: k, len }));
     ok(R.verdict === "FAIL" && st(R, 1) === "FAIL" && /systematic scale or wiring-point difference/.test(msg(R, 1)), k + "x on " + len + "-min heats fails on scale: " + show(R)); }));
   ok(/lower limit 0\.9/.test(msg(run(make({ scale: 0.8 })), 1)) && /upper limit 1\.1/.test(msg(run(make({ scale: 1.18 })), 1)), "each limit names itself");
-  // KNOWN BLIND SPOT, pinned so that a change is noticed: the shift is fitted on energy, so with the log times also off,
-  // a shift that drops melting minutes cancels an over-reading and check 1 passes.
-  const both = moved(six(4), make({ len: 30, scale: 1.18 }));
-  ok(st(both, 1) === "PASS" && both.medianRatio0 <= 1.1 && both.commonShift !== -4, "known blind spot: 1.18x plus 4-min offset passes check 1: " + st(both, 1) + " d=" + both.commonShift);
+  // ---- common shift from power on/off edges: independent of the analyzer's scale ----
+  [0.5, 1, 1.18, 1.5].forEach(k => [4, -4].forEach(s => { const R = moved(six(s), make({ len: 30, scale: k }));
+    ok(R.commonShift === -s && R.edgeCount >= 10 && Math.abs(R.medianRatioCommon - k) < 0.001, "edges give the shift at " + k + "x, offset " + s + ": " + R.commonShift + " from " + R.edgeCount); }));
+  // the case that fooled the energy fit: 1.18x with the log 4 minutes off
+  [30, 45].forEach(len => [4, -4].forEach(s => { const R = moved(six(s), make({ len, scale: 1.18 }));
+    ok(R.verdict === "FAIL" && st(R, 2) === "FAIL" && R.panelTotal.status === "FAIL" && st(R, 1) !== "PASS", "1.18x, " + len + "-min heats, offset " + s + " fails overall: " + show(R)); }));
+  const oneHeat = f45.log.split("\n").slice(0, 2).join("\n");
+  const clamp = run({ series: f45.series, log: moveTimes(oneHeat, [7]) });
+  ok(clamp.commonShift === -5 && /clamped from -7/.test(msg(clamp, 1)) && st(clamp, 1) !== "PASS", "edge offset beyond 5 is clamped and reported: " + msg(clamp, 1));
+  const noEdge = run({ series: f45.series.split("\n").filter((l, i) => i === 0 || (i > 10 && i <= 55)).join("\n"), log: oneHeat });
+  ok(noEdge.edgeCount === 0 && noEdge.commonShift === 0 && /no power on\/off edge/.test(msg(noEdge, 1)), "no visible edge: warned, shift 0: " + msg(noEdge, 1));
+  // ---- panel total over the run (check 2): no shift, scale-invariant to heat boundaries ----
+  [30, 35, 45].forEach(len => {
+    const pt = (k, s) => moved(six(s || 0), make({ len, scale: k }));
+    const good = pt(1), off = pt(1, 4), offN = pt(1, -4);
+    ok(good.panelTotal.status === "PASS" && Math.abs(good.panelTotal.ratio - 1) < 0.01 && good.verdict === "PASS", len + "-min clean: panel total passes " + good.panelTotal.ratio);
+    ok(off.panelTotal.status === "PASS" && offN.panelTotal.status === "PASS" && st(off, 2) === "PASS", len + "-min clean with 4-min offset: panel total still passes " + off.panelTotal.ratio);
+    [0.85, 1.5].forEach(k => ok(pt(k).panelTotal.status === "FAIL" && pt(k).verdict === "FAIL" && st(pt(k), 2) === "FAIL", len + "-min " + k + "x: panel total fails " + pt(k).panelTotal.ratio)); });
+  const seven = run(make({ scale: 1.07 }));
+  ok(st(seven, 1) === "PASS" && seven.panelTotal.status === "WARN" && st(seven, 2) === "WARN", "panel total runs when check 1 passes: " + show(seven));
+  const P = K.panelTotal;
+  ok(P.analyzer > 0 && P.panel > 0 && Math.abs(P.hours - (6 * 45 + 5 * 10) / 60) < 1e-9 && new RegExp("analyzer " + P.analyzer.toFixed(1) + " kWh vs panel " + P.panel.toFixed(1) + " kWh .*\\(5\\.33 h, no shift\\), ratio 1\\.00").test(msg(K, 2)), "totals, span and ratio reported: " + msg(K, 2));
+  const gappy = run({ series: f45.series, log: f45.log.split("\n").map((l, i) => { if (i !== 3) return l; const c = l.split(","); c[4] = (+c[4] + 5).toFixed(1); c[5] = (+c[5] + 5).toFixed(1); return c.join(","); }).join("\n") });
+  ok(gappy.panelTotal.status === "NOT RUN" && /panel chain has gaps/.test(msg(gappy, 2)) && /inter-heat/.test(msg(gappy, 2)), "gappy chain: not run, window total still applies: " + msg(gappy, 2));
+  // known limit: a moderate over-reading together with a log offset stays below every FAIL line
+  const mild = moved(six(4), make({ len: 45, scale: 1.13 }));
+  ok(mild.verdict === "WARN", "known limit: 1.13x with a 4-min offset only warns: " + mild.verdict);
+  ok(E.withBom("a,b", true) === "\ufeffa,b" && E.withBom("a,b", false) === "a,b" && E.parseHeatLog(E.withBom("heat,wt,start,tap,kwh\n1,500,06:00,07:00,300", true)).rows.length === 1, "byte-order mark helper; a marked CSV still imports");
   // ---- single bad heats warn; 25% or more fail the run ----
   const panelScale = (log, factors) => { let meter = null; return log.split("\n").map((l, i) => { if (!i) return l; const c = l.split(","), d = (c[5] - c[4]) * (factors[i - 1] || 1);
     if (meter == null) meter = +c[4]; c[4] = meter.toFixed(1); meter += d; c[5] = meter.toFixed(1); return c.join(","); }).join("\n"); };
