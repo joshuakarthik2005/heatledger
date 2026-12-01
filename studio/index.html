@@ -29,7 +29,7 @@
  <div class="card"><h2>90-day study (78 working days)</h2><button class="act" id="runStudy">Run study</button> <span class="mut" id="studyNote"></span><div class="row" id="studyTiles" style="margin-top:10px"></div></div>
 </section>
 <section id="t3">
- <div class="card"><label>Furnace model</label><select id="preset"><option value="ref">3 t reference model (synthetic)</option><option value="500">500 kg foundry (synthetic)</option></select></div>
+ <div class="card"><label>Furnace model</label><select id="preset"><option value="ref">3 t reference model (synthetic)</option><option value="real">500 kg, real-timing (synthetic)</option><option value="500">500 kg, rated-power melts: first version (synthetic)</option></select></div>
  <div id="refBox">
  <div class="card"><h2>Does scheduling pay at your furnace? Break-even grid</h2>
  <p class="mut">kWh/t saved by the planner (45-day study, seed 1) for different true values of holding power and per-heat overhead. Negative means scheduling does not pay; use receipt-only mode.</p>
@@ -39,12 +39,24 @@
  </div>
  <div id="box500" style="display:none">
   <div class="banner" style="margin:0 0 14px">Synthetic: holding power and overhead unmeasured for this furnace</div>
+  <div class="warn" style="margin:0 0 14px">This preset assumes 29-minute melts at the 550 kW rating. That does <b>not</b> match the real log (85–110 minutes at about 205 kW). Use "500 kg, real-timing". All numbers here: synthetic; holding power unmeasured.</div>
   <div class="card"><h2>500 kg foundry: where does scheduling pay?</h2><p class="mut" id="n500"></p><div class="tw" id="grid500"></div><p id="sum500"></p></div>
   <div class="card"><h2>The answer also depends on two other unmeasured things</h2><h3>How early the operator has metal ready (overhead 40 kWh)</h3><div class="tw" id="hab500"></div>
    <h3 style="margin-top:12px">How tight the pour schedule is, and how finely the planner sets start times (overhead 40 kWh)</h3><div class="tw" id="tim500"></div></div>
   <div class="card"><h2>Try a value pair in your browser</h2><div class="row"><div><label>Holding power kW (not measured)</label><input id="h500" type="number" min="1" placeholder="e.g. 50"></div><div><label>Overhead kWh/heat (not measured)</label><input id="f500" type="number" min="0" placeholder="e.g. 40"></div><div style="align-self:end"><button class="act" id="chk500">Check</button></div></div>
    <p id="out500" style="margin-top:10px"></p><p class="note">One seed, 39 working days, this browser's random generator: rougher than the table above, which is from 7 seeds in Python.</p></div>
   <div class="card"><h2>500 kg model constants</h2><div class="tw"><table id="assump500"></table></div></div>
+ </div>
+ <div id="boxReal" style="display:none">
+  <div class="banner" style="margin:0 0 14px">Synthetic; holding power unmeasured. Timing from summary figures of a plant-reported, unaudited log.</div>
+  <div class="card"><h2>500 kg, real timing: does scheduling pay?</h2><p class="mut" id="nReal"></p><p id="sumReal"></p><div id="gridReal"></div></div>
+  <div class="card"><h2>Try a holding power in your browser</h2><div class="row"><div><label>Holding power kW (not measured)</label><input id="hReal" type="number" min="1" placeholder="e.g. 50"></div>
+   <div><label>Maximum holding min (assumption)</label><select id="mReal"><option>30</option><option selected>60</option><option>120</option></select></div>
+   <div><label>Gap between tap and next start is</label><select id="tReal"><option value="needed">needed work (planner waits it too)</option><option value="habit">habit (planner may restart in 15 min)</option></select></div>
+   <div><label>Planner knows heat duration</label><select id="kReal"><option value="cautious">no: assumes 110 min</option><option value="foresight">yes: perfect foresight (best case)</option></select></div>
+   <div style="align-self:end"><button class="act" id="chkReal">Check</button></div></div>
+   <p id="outReal" style="margin-top:10px"></p><p class="note">One seed, 78 working days, this browser's random generator.</p></div>
+  <div class="card"><h2>How the scenario is defined (synthetic)</h2><div class="tw"><table id="assumpReal"></table></div></div>
  </div>
 </section>
 <section id="t4">
@@ -98,4 +110,4 @@
  <p class="mut" id="fpNote"></p></div>
 </section>
 </main>
-<script src="engine.js"></script><script src="data500.js"></script><script src="app.js"></script></body></html>
+<script src="engine.js"></script><script src="data500.js"></script><script src="data500real.js"></script><script src="app.js"></script></body></html>

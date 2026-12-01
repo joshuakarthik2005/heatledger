@@ -125,7 +125,7 @@ def chart(cells, path):
     ax.set_yticks([i + .5 for i in range(len(FIXEDS))]); ax.set_yticklabels([f"{f} kWh" for f in FIXEDS])
     ax.set_xlabel("Holding power (NOT measured for this furnace)")
     ax.set_ylabel("Overhead per heat (NOT measured for this furnace)")
-    ax.set_title("SYNTHETIC: 500 kg furnace, planner saving vs operator habit\n"
+    ax.set_title("500 kg, rated-power melts (synthetic; holding power unmeasured)\n"
                  "7 seeds x 78 working days; hatched = modelled energy outside the plant-reported 600-700 kWh/t", fontsize=10.5, loc="left")
     ax.tick_params(length=0)
     for s in ax.spines.values():
@@ -152,7 +152,7 @@ def conditions_chart(habit, timing, path):
         ax.set_title(title, fontsize=10, loc="left"); ax.tick_params(length=0)
         for s in ax.spines.values():
             s.set_visible(False)
-    fig.suptitle("SYNTHETIC: 500 kg furnace, overhead 40 kWh per heat. Habit and schedule are also unmeasured.", fontsize=10.5, x=0.02, ha="left")
+    fig.suptitle("500 kg, rated-power melts (synthetic; holding power unmeasured), overhead 40 kWh. Habit and schedule also unmeasured.", fontsize=10.5, x=0.02, ha="left")
     fig.tight_layout()
     fig.savefig(path, dpi=160)
     plt.close(fig)

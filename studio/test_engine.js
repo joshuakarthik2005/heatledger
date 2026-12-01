@@ -457,6 +457,29 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
   ok(Math.abs(js.save_kwh_t - py.save_mean) < 0.2 * Math.abs(py.save_mean) + 2, "JS study of one cell is close to Python: " + js.save_kwh_t.toFixed(1) + " vs " + py.save_mean.toFixed(1));
   console.log("500 kg parity: 16 days; JS cell hold 100 / overhead 40 saves " + js.save_kwh_t.toFixed(1) + " kWh/t, Python 7-seed mean " + py.save_mean.toFixed(1) + "; paying cells " + cells.filter(c => c.pays).length + "/16");
 }
+// ---- 500 kg real-timing (SYNTHETIC): Python vs JavaScript parity on days exported by heatledger_500kg_real.py ----
+{
+  const f = require("./fixtures500real.json"), D = require("./data500real.js"), P = E.REAL500;
+  ok(Object.keys(f.constants).length === 12 && [f.constants, D.constants].every(c => Object.keys(c).every(k => P[k] === c[k])), "real-timing constants match Python");
+  let runs = 0, clamped = 0;
+  f.days.forEach((x, i) => x.runs.forEach(r => { const o = E.realRun(x.day, r.max_hold, r.policy, r.turn, r.knows); runs++;
+    ok(JSON.stringify(o.starts) === JSON.stringify(r.out.starts) && o.late === r.out.late && near(o.hold_min, r.out.hold_min, 1e-9) && near(o.late_min, r.out.late_min, 1e-9), "real-timing day " + i + " " + r.policy + " " + r.turn + " " + r.knows + " " + r.max_hold);
+    if (i === f.days.length - 1) { ok(o.hold_min <= r.max_hold * 12 + 1e-9, "holding stays within the maximum, " + r.max_hold); if (near(o.hold_min, r.max_hold * 12, 1e-9)) clamped++; } }));
+  ok(f.days.length === 7 && runs === 105 && clamped > 0, "parity covers " + runs + " runs, maximum holding binds on the wide-spacing day");
+  const days = E.realDays(3, 300);
+  ok(days.every(d => d.dur.length === 12 && d.dur.every(v => v >= 85 && v <= 110) && d.gap.every(v => v >= 15 && v <= 45) && d.q.every(v => v >= 0.465 && v <= 0.515) && d.due.every((v, k) => { const s = v - (k ? d.due[k - 1] : 0); return s >= 110 && s <= 130; })), "real-timing demand inside the stated ranges");
+  const mean = days.reduce((a, d) => a + d.dur.reduce((x, y) => x + y, 0), 0) / (300 * 12);
+  ok(Math.abs(mean - 94) < 1, "mean heat duration near 94: " + mean.toFixed(2));
+  const cells = D.variants.reduce((a, v) => a.concat(...v.grid), []);
+  ok(D.label === "SYNTHETIC; holding power unmeasured" && cells.length === 48 && D.seeds === 7 && D.working_days === 78 && cells.every(c => c.pays === (c.save_mean > D.pays_above_kwh_t && c.save_min > 0 && !c.planner_later)), "published cells follow the stated rule");
+  // a second generator (JavaScript) lands close to every published cell
+  const d78 = E.realDays(1, 78); let worst = 0;
+  D.variants.forEach(v => v.grid.forEach(row => row.forEach(c => { const s = E.realStudy(d78, c.hold_kw, c.max_hold_min, v.turn, v.knows); worst = Math.max(worst, Math.abs(s.save - c.save_mean) - 0.1 * Math.abs(c.save_mean)); })));
+  ok(worst < 1, "JS study close to Python in every cell, worst excess " + worst.toFixed(2));
+  console.log("500 kg real-timing parity: " + runs + " runs; paying cells " + cells.filter(c => c.pays).length + "/48");
+  const rep = E.reportHtml({ date: "2026-01-02", source: "invented", ef: 0.71, efSource: "x", stats: E.logStats(E.parseHeatLog("heat,wt,start,tap,kwh\n1,500,06:00,07:00,300").rows, 0.71), rows: [], anchor: "f".repeat(64) });
+  ok(E.LOG_FIELDS.length === 3 && ["Power-on time", "Tap time", "Holding minutes"].every(n => rep.includes("<b>" + n + "</b>: ")), "pilot report says what the heat log should record");
+}
 // study smoke: planner should beat baseline on kWh/t
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);
 console.log("JS study (own RNG): save kWh/t", sm.save_kwh_t.toFixed(1), "hold b/p", sm.b.hold_h_day.toFixed(1), sm.p.hold_h_day.toFixed(1), "late b/p", sm.b.late_min_day.toFixed(1), sm.p.late_min_day.toFixed(1));

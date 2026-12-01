@@ -68,6 +68,43 @@
     return { q, d, noise: rng.uniform(0, 40) };
   }
 
+  // 500 kg "real-timing" scenario (SYNTHETIC; holding power unmeasured). Mirrors heatledger_500kg_real.py, whose
+  // header holds the definitions. Timing comes from summary figures of a plant-reported, unaudited log.
+  const REAL500 = { power_kw: 205, dur_lo: 85, dur_mode: 87, dur_hi: 110, charge_lo: 0.465, charge_hi: 0.515,
+    gap_lo: 15, gap_hi: 45, spacing_lo: 110, spacing_hi: 130, heats: 12, late_above: 0.5 };
+  function realDay(rng) {
+    const P = REAL500, dur = [], q = [], due = [], gap = [], w = P.dur_hi - P.dur_lo, c = (P.dur_mode - P.dur_lo) / w;
+    for (let i = 0; i < P.heats; i++) { const u = rng.u();
+      dur.push(pyround(u < c ? P.dur_lo + Math.sqrt(u * w * (P.dur_mode - P.dur_lo)) : P.dur_hi - Math.sqrt((1 - u) * w * (P.dur_hi - P.dur_mode)))); }
+    for (let i = 0; i < P.heats; i++) q.push(rnd(rng.uniform(P.charge_lo, P.charge_hi), 3));
+    for (let i = 0, t = 0; i < P.heats; i++) { t += rng.int(P.spacing_lo, P.spacing_hi + 1); due.push(t); }
+    for (let i = 0; i < P.heats; i++) gap.push(rng.int(P.gap_lo, P.gap_hi + 1));
+    return { dur, q, due, gap };
+  }
+  function realRun(day, maxHold, policy, turn, knows) {
+    const P = REAL500, starts = []; let free = 0, hold = 0, late = 0, lateMin = 0;
+    for (let k = 0; k < day.dur.length; k++) {
+      const dur = day.dur[k], due = day.due[k], gap = day.gap[k];
+      const s = policy === "operator" ? Math.max(free + gap, due - dur - maxHold)
+        : Math.max(free + (turn === "habit" ? P.gap_lo : gap), due - (knows === "foresight" ? dur : P.dur_hi), due - dur - maxHold);
+      const ready = s + dur, tap = Math.max(ready, due);
+      hold += tap - ready; lateMin += Math.max(0, ready - due); if (ready - due > P.late_above) late++;
+      starts.push(s); free = tap;
+    }
+    return { hold_min: hold, late, late_min: lateMin, starts };
+  }
+  function realDays(seed, n) { const rng = makeRng(seed), out = []; for (let i = 0; i < n; i++) out.push(realDay(rng)); return out; }
+  function realStudy(days, holdKw, maxHold, turn, knows) {
+    const sum = (a, f) => a.reduce((x, y) => x + f(y), 0);
+    const t = sum(days, d => sum(d.q, v => v)), melt = sum(days, d => REAL500.power_kw * sum(d.dur, v => v) / 60), r = {};
+    for (const [key, policy] of [["b", "operator"], ["p", "planner"]]) {
+      const res = days.map(d => realRun(d, maxHold, policy, turn, knows));
+      r[key] = { kwh_t: (melt + holdKw * sum(res, x => x.hold_min) / 60) / t, hold_h: sum(res, x => x.hold_min / 60) / days.length,
+        late: sum(res, x => x.late) / days.length, late_min: sum(res, x => x.late_min) / days.length };
+    }
+    r.save = r.b.kwh_t - r.p.kwh_t; return r;
+  }
+
   // ---- policies ----
   function baselinePlan(q, d, rng, cfg) {
     const n = q.length, heats = []; let i = 0, prevEnd = 0;
@@ -802,6 +839,11 @@
       json: JSON.stringify({ header: FOOTPRINT_HEADER, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head, heats }, null, 2) };
   }
 
+  // what a heat log should record separately; printed in the pilot report
+  const LOG_FIELDS = [["Power-on time", "the clock time power is first applied to this heat's charge."],
+    ["Tap time", "the clock time metal starts to leave the furnace."],
+    ["Holding minutes", "the minutes power stayed on to keep metal hot after it had reached tapping temperature and before tap (0 if none)."]];
+
   // ---- printable pilot report (self-contained HTML string: inline CSS, no external requests) ----
   function reportHtml(d) {
     const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -846,6 +888,8 @@
     h += "<h2>Anchor</h2><div class=m>Head hash of the receipt chain built from the heat log (post this outside the plant to fix the record in time):</div><div class=h>" + esc(d.anchor) + "</div>";
     if (d.seriesUnverified) h += '<div class="w">The meter-series receipts are marked UNVERIFIED: data checks failed and the user chose to proceed.</div>';
     if (d.seriesAnchor) h += '<div class="m" style="margin-top:6px">Head hash of the meter-series receipt chain:</div><div class="h">' + esc(d.seriesAnchor) + "</div>";
+    h += "<h2>What the heat log should record</h2><div class=m>Record these three separately for every heat. Without them, holding cannot be told apart from melting.</div><ul style=\"margin:4px 0 0 18px;padding:0\">" +
+      LOG_FIELDS.map(f => "<li><b>" + esc(f[0]) + "</b>: " + esc(f[1]) + "</li>").join("") + "</ul>";
     h += '<div class="box"><b>Limits</b><ul style="margin:4px 0 0 18px;padding:0"><li>Hashes from a heat log prove the log was not changed afterwards; they do not prove the figures were correct.</li>' +
       "<li>Sample size: " + S.all.n + " heat(s)" + (S.all.n < 20 ? " (small; averages and comparisons are noisy)" : "") + ". Flagged-heat comparisons are observational.</li>" +
       "<li>Energy figures are as supplied (" + esc(d.source) + "); " + (d.efCustom ? "the emission factor is user-entered and was not checked." : "the emission factor is a grid average, not a plant-specific measurement.") + "</li>" +
@@ -857,5 +901,5 @@
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
     describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
-    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500 };
+    hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500, REAL500, realDay, realDays, realRun, realStudy, LOG_FIELDS };
 });

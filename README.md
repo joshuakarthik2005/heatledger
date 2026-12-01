@@ -18,7 +18,8 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `heatledger_results.json` | Every number quoted in the statement and deck |
 | `make_replay.py`, `live_heat_H01.json` | Render the replay clip from the simulated heat |
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
-| `heatledger_500kg.py`, `results/` | 500 kg foundry scenario (synthetic): sweep, break-even grid and results |
+| `heatledger_500kg_real.py` | 500 kg, real-timing scenario (synthetic; holding power unmeasured) |
+| `heatledger_500kg.py`, `results/` | 500 kg first version with rated-power melts (synthetic), and result files for both |
 | `design/` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains) |
 
 ## Architecture
@@ -74,11 +75,74 @@ Energy saving: 14.2 kWh/t (2.4%); 15.0 +/- 0.6 over 7 seeds; 15.5 with grade rul
 
 **With contracted solar** (grid kgCO2e/t, baseline schedule / solar-aware planner): 150 kW 382.0 / 381.6; 300 kW 360.0 / 359.1; 600 kW 320.9 / 315.3. The cut comes from the solar supply, not from scheduling.
 
-## 500 kg foundry scenario (SYNTHETIC)
+## 500 kg, real-timing scenario (synthetic; holding power unmeasured)
+
+Timing taken only from summary figures of a plant-reported, unaudited log: start-to-tap 85-110 min (mean 94), about 205 kW average during a heat, 15-45 min from tap to next start, 12 heats a day, 465-515 kg charges, about 320 kWh per heat. No log rows are in this repository. Every number in this section is **synthetic; holding power unmeasured**.
+
+The definitions were committed before the first run and have not been changed since. They are in the header of `heatledger_500kg_real.py`. In short: pours are due every 110-130 min; the whole start-to-tap counts as melting; the operator starts the next heat when the drawn 15-45 min gap has passed; the planner starts just in time and does not shift for tariff. Because the log cannot say whether the gap is habit or needed work, or what a planner could know about a heat's duration, all four combinations are shown.
+
+**Results, worst news first** (synthetic; holding power unmeasured)
+
+- 6 of 48 cells pay. All of them are at 150 kW and need a planner that knows each heat's duration in advance, which no real planner does.
+- A planner that assumes the longest duration (110 min) either uses **more** energy than the operator (down to -48.3 kWh/t, when the gap is habit) or changes almost nothing (when the gap is needed work).
+- Under the operator rule 10.66 of 12 pours a day are late (434 late minutes a day). Mean heat plus mean gap is 124 min against 120 min between orders, so these timings do not keep up. This is a weakness of the order assumption or of the operator rule, and it was left as defined.
+- Where late pours fall (10.66 to 1.37 a day), it is only because the gap was assumed to be habit that a planner can cut to 15 min. That is the assumption, not a result.
+- The maximum holding time (30, 60, 120 min) changes nothing: holding never gets that long here.
+- The operator holds only 0.16 h a day, so there is little holding to remove.
+
+Cells: mean saving in kWh/t [lowest seed, highest seed]; holding h/day operator to planner; late pours/day operator to planner. 7 seeds, 78 working days. **receipt-only** marks cells where scheduling does not pay.
+
+### Gap is habit (planner may restart 15 min after tap); planner knows each duration (best case)
+
+synthetic; holding power unmeasured
+
+| Maximum holding | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 30 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 1.37 |
+| 60 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 1.37 |
+| 120 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 1.37 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 1.37 |
+
+### Gap is habit (planner may restart 15 min after tap); planner assumes 110 min
+
+synthetic; holding power unmeasured
+
+| Maximum holding | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 30 min | -6.44 [-6.68, -6.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -16.10 [-16.69, -15.39]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -32.19 [-33.39, -30.78]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -48.29 [-50.08, -46.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** |
+| 60 min | -6.44 [-6.68, -6.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -16.10 [-16.69, -15.39]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -32.19 [-33.39, -30.78]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -48.29 [-50.08, -46.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** |
+| 120 min | -6.44 [-6.68, -6.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -16.10 [-16.69, -15.39]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -32.19 [-33.39, -30.78]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** | -48.29 [-50.08, -46.16]; 0.16 to 2.05 h; late 10.66 to 1.37 **receipt-only** |
+
+### Gap is needed work (planner waits it too); planner knows each duration (best case)
+
+synthetic; holding power unmeasured
+
+| Maximum holding | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 30 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 10.66 |
+| 60 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 10.66 |
+| 120 min | +0.54 [+0.37, +0.64]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +1.35 [+0.94, +1.59]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +2.70 [+1.87, +3.18]; 0.16 to 0.00 h; late 10.66 to 10.66 **receipt-only** | +4.05 [+2.81, +4.77]; 0.16 to 0.00 h; late 10.66 to 10.66 |
+
+### Gap is needed work (planner waits it too); planner assumes 110 min
+
+synthetic; holding power unmeasured
+
+| Maximum holding | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
+|---|---|---|---|---|
+| 30 min | +0.01 [+0.00, +0.01]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.01 [+0.00, +0.02]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.03 [+0.00, +0.04]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.04 [+0.01, +0.07]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** |
+| 60 min | +0.01 [+0.00, +0.01]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.01 [+0.00, +0.02]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.03 [+0.00, +0.04]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.04 [+0.01, +0.07]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** |
+| 120 min | +0.01 [+0.00, +0.01]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.01 [+0.00, +0.02]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.03 [+0.00, +0.04]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** | +0.04 [+0.01, +0.07]; 0.16 to 0.16 h; late 10.66 to 10.66 **receipt-only** |
+
+Reproduce with `python heatledger_500kg_real.py`. Studio: Break-even, "500 kg, real-timing".
+
+**Limit of the parity test.** Python and JavaScript are compared against fixtures written by the Python scripts (`studio/fixtures*.json`), and CI runs only the Node tests. After any change to the Python, rerun the script by hand and commit the new fixtures; CI will not notice otherwise. This applies to both 500 kg scenarios and the 3 t reference.
+
+## 500 kg, rated-power melts: first version (synthetic; holding power unmeasured)
+
+> **This version does not match the real log.** It assumed about 29-minute melts (540 kWh/t at the 550 kW rating). The log shows 85-110 minute heats at about 205 kW. Use the real-timing scenario above; this section is kept for the record. Every number in it is synthetic; holding power unmeasured.
 
 > **Synthetic. Holding power and per-heat overhead are not measured for this furnace**, so both are swept and neither is picked. Capacity (0.5 t), rating (550 kW), 12-14 heats a day, 465-515 kg charges and 600-700 kWh/t are plant-reported and unaudited.
 
-**Read these first.**
+**Read these first** (synthetic; holding power unmeasured).
 
 - With the main assumptions the planner pays in all 16 combinations, but that rests on two other things nobody has measured: the operator has metal ready 10-50 minutes early, and pours are at least 45 minutes apart.
 - If the operator already has metal ready only 0-10 minutes early, the planner does not pay at 20 kW holding (+0.7 kWh/t).
@@ -106,7 +170,7 @@ Energy saving: 14.2 kWh/t (2.4%); 15.0 +/- 0.6 over 7 seeds; 15.5 with grade rul
 
 ### Break-even grid: 7 seeds, 78 working days each
 
-Cells show mean saving in kWh/t [lowest seed, highest seed], then whole-heat kWh/t under the operator habit.
+Synthetic; holding power unmeasured. Cells show mean saving in kWh/t [lowest seed, highest seed], then whole-heat kWh/t under the operator habit.
 
 | Overhead per heat | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
 |---|---|---|---|---|
@@ -115,7 +179,7 @@ Cells show mean saving in kWh/t [lowest seed, highest seed], then whole-heat kWh
 | 90 kWh | +5.2 [+4.7, +5.7]; 752 (outside band) | +19.0 [+18.4, +19.6]; 765 (outside band) | +38.5 [+37.2, +39.6]; 786 (outside band) | +59.6 [+57.5, +60.8]; 806 (outside band) |
 | 120 kWh | +4.8 [+4.3, +5.2]; 814 (outside band) | +19.0 [+18.4, +19.6]; 826 (outside band) | +38.5 [+37.2, +39.6]; 847 (outside band) | +59.6 [+57.5, +60.8]; 867 (outside band) |
 
-Holding hours per day (operator, then planner) and late pours per day:
+Holding hours per day (operator, then planner) and late pours per day (synthetic; holding power unmeasured):
 
 | Overhead per heat | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
 |---|---|---|---|---|
@@ -128,7 +192,7 @@ Holding hours per day (operator, then planner) and late pours per day:
 
 ![500 kg conditions, synthetic](results/500kg_conditions.png)
 
-Operator habit (overhead 40 kWh):
+Operator habit, overhead 40 kWh (synthetic; holding power unmeasured):
 
 | Metal ready before pour | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
 |---|---|---|---|---|
@@ -137,18 +201,18 @@ Operator habit (overhead 40 kWh):
 | 10-50 min | +5.9 | +19.0 | +38.6 | +59.6 |
 | 20-70 min | +7.9 | +23.9 | +48.4 | +74.2 |
 
-Pour schedule and planner step (overhead 40 kWh, habit 10-50 min):
+Pour schedule and planner step, overhead 40 kWh, habit 10-50 min (synthetic; holding power unmeasured). The 40 min / 5 min row is the **first setup tried**: it came out receipt-only because the planner poured late, and the main case was changed to 45 min / 1 min after that was seen.
 
 | Closest pour gap / planner step | hold 20 kW | hold 50 kW | hold 100 kW | hold 150 kW |
 |---|---|---|---|---|
 | 45 min / 1 min | +5.9; late 0.00/day | +19.0; late 0.00/day | +38.6; late 0.00/day | +59.6; late 0.00/day |
 | 45 min / 5 min | +5.2; late 0.00/day | +17.1; late 0.00/day | +35.3; late 0.00/day | +54.8; late 0.00/day |
 | 40 min / 1 min | +4.3; late 0.25/day **receipt-only** | +15.0; late 0.25/day **receipt-only** | +30.8; late 0.25/day **receipt-only** | +47.4; late 0.25/day **receipt-only** |
-| 40 min / 5 min | +3.8; late 1.61/day **receipt-only** | +13.7; late 1.61/day **receipt-only** | +28.3; late 1.61/day **receipt-only** | +43.5; late 1.61/day **receipt-only** |
+| 40 min / 5 min (first setup tried) | +3.8; late 1.61/day **receipt-only** | +13.7; late 1.61/day **receipt-only** | +28.3; late 1.61/day **receipt-only** | +43.5; late 1.61/day **receipt-only** |
 
 **What to do:** use receipt-only mode until holding power, overhead, how early metal is really ready and how close pours fall have been measured. The grid says what would follow from each value; it does not say which value this furnace has.
 
-Reproduce with `python heatledger_500kg.py` (several minutes). The studio shows the same numbers under Break-even, "500 kg foundry".
+Reproduce with `python heatledger_500kg.py` (several minutes). The studio shows the same numbers under Break-even, "500 kg, rated-power melts".
 
 ## Run it
 
@@ -157,6 +221,14 @@ pip install numpy matplotlib pillow imageio-ffmpeg
 python heatledger_sim.py     # several minutes; rewrites heatledger_results.json and charts/
 python make_replay.py        # renders the replay clip from live_heat_H01.json
 ```
+
+## What a heat log should record
+
+Record these three separately for every heat. Without them, holding cannot be told apart from melting. The pilot report prints the same note.
+
+- **Power-on time**: the clock time power is first applied to this heat's charge.
+- **Tap time**: the clock time metal starts to leave the furnace.
+- **Holding minutes**: the minutes power stayed on to keep metal hot after it had reached tapping temperature and before tap (0 if none).
 
 ## Data checks
 
