@@ -81,6 +81,19 @@ Timing taken only from summary figures of a plant-reported, unaudited log: start
 
 The definitions were committed before the first run and have not been changed since. They are in the header of `heatledger_500kg_real.py`. In short: pours are due every 110-130 min; the whole start-to-tap counts as melting; the operator starts the next heat when the drawn 15-45 min gap has passed; the planner starts just in time and does not shift for tariff. Because the log cannot say whether the gap is habit or needed work, or what a planner could know about a heat's duration, all four combinations are shown.
 
+### Plant-reported context (plant-reported, anonymised, unaudited)
+
+The plant describes the gap between heats as mostly work: slag removal, temperature check, sampling and charging. It pours when metal and ladle are ready, and the moulding line sets the pace on busy days. It puts panel power while holding at roughly 30-80 kW.
+
+The "gap is needed work" rows below match this description. Their results are quoted exactly as produced (mean saving in kWh/t, then [lowest seed, highest seed]; synthetic; holding power unmeasured). They are the same for a maximum holding time of 30, 60 and 120 min. The 100 kW column is for reference only. This grid has no 30 or 80 kW column, and nothing here is interpolated.
+
+| Gap is needed work; ... | hold 20 kW | hold 50 kW | hold 100 kW (reference) |
+|---|---|---|---|
+| planner knows each duration (best case) | +0.54 [+0.37, +0.64]; holding 0.16 to 0.00 h/day; late pours 10.66 to 10.66/day; **receipt-only** | +1.35 [+0.94, +1.59]; holding 0.16 to 0.00 h/day; late pours 10.66 to 10.66/day; **receipt-only** | +2.70 [+1.87, +3.18]; holding 0.16 to 0.00 h/day; late pours 10.66 to 10.66/day; **receipt-only** |
+| planner assumes 110 min | +0.01 [+0.00, +0.01]; holding 0.16 to 0.16 h/day; late pours 10.66 to 10.66/day; **receipt-only** | +0.01 [+0.00, +0.02]; holding 0.16 to 0.16 h/day; late pours 10.66 to 10.66/day; **receipt-only** | +0.03 [+0.00, +0.04]; holding 0.16 to 0.16 h/day; late pours 10.66 to 10.66/day; **receipt-only** |
+
+**For a plant like this the tool recommends receipt-only mode.** Nothing in the 20 kW and 50 kW columns pays. Two caveats: the model still has fixed pour times, whereas the plant says it pours when metal and ladle are ready, and 30-80 kW comes from panel readings, not a logged measurement.
+
 **Results, worst news first** (synthetic; holding power unmeasured)
 
 - 6 of 48 cells pay. All of them are at 150 kW and need a planner that knows each heat's duration in advance, which no real planner does.
@@ -299,6 +312,12 @@ One plant, 14 heats. A 500 kg induction foundry reports 12-14 heats a day and 60
 
 Three-phase Modbus meters about INR 2,025-7,000; split-core CTs INR 800-3,200 each; basic 4G Modbus gateways INR 4,000-7,850. Enclosure, cabling and installation are unquoted. CT ratio must be checked against the furnace feeder current.
 
+## What this means for the product
+
+Receipts are the core output. Scheduling is enabled only when the break-even check, using measured holding power and measured per-heat overhead, says it pays. Until both are measured, the tool stays in receipt-only mode.
+
 ## Limits
 
 Results are synthetic. Quality is covered for grade mixing and holding time only. CBAM scope for specific castings is unconfirmed. The receipt is data for a verifier, not a verified report.
+
+The plant described its holding power from panel readings it has seen, not from a logged measurement. Start and tap definitions are as the plant stated them.

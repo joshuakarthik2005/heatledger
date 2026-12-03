@@ -88,8 +88,23 @@
     const KNOW = { foresight: "planner knows each duration (best case)", cautious: "planner assumes 110 min" };
     const cell = c => '<td style="background:' + (c.pays ? "#1f5a44" : "#6b2a22") + ';white-space:normal;text-align:center"><b>' + sg(c.save_mean) + " kWh/t</b><br>seeds " + sg(c.save_min) + " to " + sg(c.save_max) +
       "<br>" + (c.pays ? "scheduling pays" : "receipt-only") + "<br>holding " + c.hold_h_habit.toFixed(2) + " → " + c.hold_h_planned.toFixed(2) + " h/day<br>late pours " + c.late_pours_habit.toFixed(2) + " → " + c.late_pours_planned.toFixed(2) + "/day</td>";
+    const s2 = x => (x >= 0 ? "+" : "") + x.toFixed(2);
+    const NOTE = "plant-reported holding is about 30-80 kW; this grid has no 30 or 80 kW column";
+    const mark = h => h === 20 || h === 50 ? '<br><span class="mut" style="font-weight:normal;white-space:normal;font-size:11px">' + NOTE + "</span>" : "";
+    function context() {
+      const row = turn => knows => D.variants.filter(v => v.turn === turn && v.knows === knows)[0].grid[1].slice(0, 3);
+      const rows = [["planner knows each duration (best case)", row("needed")("foresight")], ["planner assumes 110 min", row("needed")("cautious")]];
+      $("ctxReal").innerHTML = "<h2>Plant-reported context</h2><p class=\"mut\">Plant-reported, anonymised, unaudited.</p>" +
+        "<p>The gap between heats is mostly work: slag removal, temperature check, sampling and charging. The plant pours when metal and ladle are ready, and the moulding line sets the pace on busy days. Panel power while holding is roughly 30-80 kW.</p>" +
+        "<p>The \"gap is needed work\" rows match this description. Results as produced (" + LAB + "; mean saving kWh/t, lowest to highest seed; the same for maximum holding 30, 60 and 120 min). The 100 kW column is for reference. There is no 30 or 80 kW column and nothing is interpolated.</p>" +
+        '<div class="tw"><table><caption>' + LAB + "</caption><tr><th>Gap is needed work</th><th>hold 20 kW</th><th>hold 50 kW</th><th>hold 100 kW (reference)</th></tr>" +
+        rows.map(r => "<tr><td>" + r[0] + "</td>" + r[1].map(c => '<td style="white-space:normal;text-align:center"><b>' + s2(c.save_mean) + "</b> [" + s2(c.save_min) + ", " + s2(c.save_max) + "]<br>" + (c.pays ? "scheduling pays" : "receipt-only") + "<br>holding " + c.hold_h_habit.toFixed(2) + " → " + c.hold_h_planned.toFixed(2) + " h/day<br>late pours " + c.late_pours_habit.toFixed(2) + " → " + c.late_pours_planned.toFixed(2) + "/day</td>").join("") + "</tr>").join("") + "</table></div>" +
+        "<p><b>For a plant like this the tool recommends receipt-only mode.</b></p>" +
+        '<p class="note">The model still has fixed pour times, whereas the plant says it pours when metal and ladle are ready. The 30-80 kW figure comes from panel readings, not a logged measurement.</p>';
+    }
     function render() {
       if (!D) { $("gridReal").textContent = "Scenario data did not load."; return; }
+      context();
       const C = D.constants, all = D.variants.reduce((a, v) => a.concat(...v.grid), []), pays = all.filter(c => c.pays).length;
       const same = D.variants.every(v => v.grid.every(row => JSON.stringify(row.map(c => c.save_mean)) === JSON.stringify(v.grid[0].map(c => c.save_mean))));
       const op = D.variants[0].grid[0][0];
@@ -97,7 +112,7 @@
       $("sumReal").innerHTML = "<b>" + pays + " of " + all.length + "</b> cells pay" + (all.filter(c => c.pays).every(c => c.hold_kw === 150) ? ", all at 150 kW with a planner that knows each heat's duration in advance, which no real planner does" : "") + ". Everywhere else: <b>receipt-only</b>. " +
         "Under the operator rule " + op.late_pours_habit.toFixed(2) + " of " + C.heats + " pours a day are late: these timings cannot keep up with the orders as defined. " +
         (same ? "The maximum holding time (" + D.max_hold_min.join(", ") + " min) changes no result: holding never gets that long. " : "") + "(" + LAB + ")";
-      $("gridReal").innerHTML = D.variants.map(v => "<h3 style=\"margin-top:12px\">" + TURN[v.turn] + "; " + KNOW[v.knows] + '</h3><div class="tw"><table><caption>' + LAB + "</caption><tr><th>Maximum holding</th>" + D.holds_kw.map(h => "<th>hold " + h + " kW</th>").join("") + "</tr>" +
+      $("gridReal").innerHTML = D.variants.map(v => "<h3 style=\"margin-top:12px\">" + TURN[v.turn] + "; " + KNOW[v.knows] + '</h3><div class="tw"><table><caption>' + LAB + "</caption><tr><th>Maximum holding</th>" + D.holds_kw.map(h => "<th>hold " + h + " kW" + mark(h) + "</th>").join("") + "</tr>" +
         v.grid.map((row, i) => "<tr><td>" + D.max_hold_min[i] + " min</td>" + row.map(cell).join("") + "</tr>").join("") + "</table></div>").join("");
       $("assumpReal").innerHTML = [["Heat duration", C.dur_lo + "–" + C.dur_hi + " min, mean " + D.mean_duration_min.toFixed(0), "range and mean reported; triangular shape assumed"], ["Power during a heat", C.power_kw + " kW", "reported average; about " + D.mean_energy_kwh_per_heat.toFixed(0) + " kWh per heat"],
         ["Charge", Math.round(C.charge_lo * 1000) + "–" + Math.round(C.charge_hi * 1000) + " kg", "reported"], ["Gap, tap to next start", C.gap_lo + "–" + C.gap_hi + " min", "range reported; uniform assumed"], ["Heats per day", C.heats, "reported"],
@@ -122,7 +137,7 @@
     const cell = (c, extra) => '<td style="background:' + (c.pays ? "#1f5a44" : "#6b2a22") + ';white-space:normal;text-align:center"><b>' + sg(c.save_mean) + " kWh/t</b><br>seeds " + sg(c.save_min) + " to " + sg(c.save_max) +
       "<br>" + (c.pays ? "scheduling pays" : "receipt-only") + (c.planner_later ? " (planner pours later)" : "") + (extra || "") + "</td>";
     const detail = c => "<br>holding " + c.hold_h_habit.toFixed(2) + " → " + c.hold_h_planned.toFixed(2) + " h/day<br>late pours " + c.late_pours_habit.toFixed(2) + " → " + c.late_pours_planned.toFixed(2) + "/day<br>habit " + c.kwh_t_habit.toFixed(0) + " kWh/t" + (c.in_reported_band ? "" : " (outside 600–700)");
-    const head = first => "<caption>synthetic; holding power unmeasured</caption><tr><th>" + first + "</th>" + D.holds_kw.map(h => "<th>hold " + h + " kW</th>").join("") + "</tr>";
+    const head = first => "<caption>synthetic; holding power unmeasured</caption><tr><th>" + first + "</th>" + D.holds_kw.map(h => "<th>hold " + h + " kW" + (h === 20 || h === 50 ? '<br><span style="font-weight:normal;white-space:normal;font-size:11px">plant-reported holding is about 30-80 kW; this grid has no 30 or 80 kW column</span>' : "") + "</th>").join("") + "</tr>";
     function render() {
       if (!D) { $("grid500").textContent = "Scenario data did not load."; return; }
       $("n500").textContent = "Planner saving against operator habit on identical physics: " + D.seeds + " seeds × " + D.working_days + " working days per cell. Scheduling is called worth it only if the mean saving is above " + D.pays_above_kwh_t + " kWh/t, no seed is negative and pours are not later. Capacity, rating, heats per day and charge range are plant-reported and unaudited.";
