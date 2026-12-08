@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HeatLedger Verify</title>
 <link rel="stylesheet" href="style.css"></head><body>
-<header><h1>HeatLedger Verify</h1><p>Buyer-side check of a receipt chain · runs entirely in your browser, nothing is uploaded · <a href="index.html">← Back to Studio</a></p></header>
+<header><h1>HeatLedger Verify</h1><p>Buyer-side check of a receipt chain · runs in your browser, nothing is uploaded (the anchor-log check downloads the public log from GitHub) · <a href="index.html">← Back to Studio</a></p></header>
 <main style="padding-top:16px">
 <div class="card"><h2>1. Paste the receipt chain</h2>
  <p class="mut">A JSON array of <span class="hash">{"payload": "...", "hash": "..."}</span>, one entry per heat, oldest first. The foundry produces it with <b>Export chain JSON</b> on the Studio's Receipts tab.</p>
@@ -15,6 +15,13 @@
 </div>
 <div class="card" id="out" style="display:none"><h2>Result</h2><div class="verdict" id="verdict"></div><p class="mut" id="headLine"></p><div class="tw" id="tbl"></div>
  <p class="note">OK means: every heat's hash matches its content, every heat links to the one before, and the last hash equals the anchor you supplied. It proves the record was not changed after the anchor was posted. It does not prove the meter was correct or that the readings were honest at the time.</p></div>
+<div class="card"><h2>Is the head hash in the published anchor log?</h2>
+ <p class="mut">Paste the head hash. The log is fetched from GitHub and searched here; your hash is not sent anywhere.</p>
+ <input id="logIn" class="hash" placeholder="64 hex characters" spellcheck="false" autocomplete="off">
+ <p style="margin-top:12px"><button class="act" id="logBtn">Check anchor log</button></p>
+ <p id="logOut"></p>
+ <p class="note"><b>An anchor proves the chain head existed by that time and has not been rewritten since, not that the data are true.</b> It applies to your chain only if the chain verifies above against this same hash.</p>
+ <p class="note">The time shown is the time written in the log, which is kept in the HeatLedger project's own repository. This page does not check the OpenTimestamps proof. To check the time independently, take <span class="hash">anchors/proofs/&lt;hash&gt;.txt</span> and <span class="hash">.txt.ots</span> from the repository and run <span class="hash">ots verify</span> (needs a Bitcoin node). A new entry can take a few minutes to appear.</p></div>
 </main>
 <script src="engine.js"></script>
 <script>
@@ -46,6 +53,15 @@
     if (tamper) { const d = JSON.parse(ch[1].payload); d.kw = d.kw.map(x => Math.round(x * 0.9 * 10) / 10); ch[1] = { payload: JSON.stringify(d), hash: ch[1].hash }; }
     $("chainIn").value = E.exportChain(ch); $("anchorIn").value = anchor; verify();
   }
+  $("logBtn").onclick = () => {
+    const out = $("logOut"); out.textContent = "Checking…";
+    E.lookupAnchor($("logIn").value, (u, o) => fetch(u, o)).then(r => {
+      out.innerHTML = r.status === "found" ? '<span class="ok">Found in anchor log at ' + esc(r.time) + "</span> (UTC) · chain length " + esc(r.length) + " · label " + esc(r.label)
+        : r.status === "not_found" ? '<span class="bad">Not found in the anchor log.</span> This head hash has no entry.'
+        : r.status === "invalid" ? '<span class="bad">Enter the head hash: 64 hexadecimal characters.</span>'
+        : '<span class="bad">Could not read the anchor log (' + esc(r.reason) + ").</span> This is not a “not found” result.";
+    });
+  };
   $("vBtn").onclick = verify; $("exOk").onclick = () => example(false); $("exBad").onclick = () => example(true);
   $("file").onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(t => { $("chainIn").value = t; }); };
 })();

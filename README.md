@@ -32,7 +32,7 @@ flowchart LR
   subgraph Cloud[In the cloud]
     L[Ledger: hash-chained receipts]
     PL[Planner: heat sizes, start times, dial]
-    A[Anchor: head hash posted outside the foundry]
+    A[Anchor: head hash added to a public log, run by hand]
   end
   subgraph People
     O[Operator phone]
@@ -231,9 +231,33 @@ Reproduce with `python heatledger_500kg.py` (several minutes). The studio shows 
 
 ```
 pip install numpy matplotlib pillow imageio-ffmpeg
+python tools/test_anchor.py  # anchor script and append-only log
 python heatledger_sim.py     # several minutes; rewrites heatledger_results.json and charts/
 python make_replay.py        # renders the replay clip from live_heat_H01.json
 ```
+
+## Tamper evidence
+
+**Hash chain.** Each receipt's SHA-256 hash covers its payload, which includes the previous receipt's hash. Editing a receipt breaks the chain. Someone who edits one and recomputes every later hash gets a chain that is consistent but ends in a different head hash, so it fails against a head hash recorded earlier.
+
+**External anchoring** records that head hash outside the plant.
+
+1. Wherever the Studio issues receipts, an **Anchor** panel shows the head hash, copies it, and downloads an anchor record (head hash, chain length, issue time from the browser's clock, heat count, emission-factor label). These buttons publish nothing.
+2. The repository maintainer runs the `anchor` workflow (GitHub, Actions, "Run workflow") with the head hash, the chain length and an optional label. It runs `tools/anchor.py`, which appends one line (UTC time, head hash, chain length, label) to `anchors/anchors.log` and commits it. The label is public: no foundry or person names. The chain length is public too, and shows how many heats the chain holds.
+3. The script also asks the public OpenTimestamps calendars to timestamp `anchors/proofs/<head hash>.txt`, a file holding the 64 characters of the hash. The proof starts as pending; a weekly run upgrades it once a Bitcoin block includes it. If the calendars cannot be reached, the log line is kept and the run warns that no proof was made. Running it again retries and adds a second log line.
+4. A buyer pastes the head hash into `studio/verify.html`, which fetches the log from GitHub and shows "Found in anchor log at <time>" or "Not found". If the log cannot be read it says so instead.
+
+**An anchor proves the chain head existed by that time and has not been rewritten since, not that the data are true.** It applies to a chain only if that chain verifies against the same hash.
+
+**What is not covered**
+
+- Anchoring is manual and needs write access to this repository. A foundry cannot anchor by itself, and nothing anchors each shift automatically. The problem statement describes posting each shift; that is not automated.
+- The time between issuing and anchoring is unprotected: receipts can be changed and reissued before the head is anchored.
+- The log is "append-only" by convention and by a test (`python tools/test_anchor.py`) that fails if any commit changed an earlier line. Whoever controls the repository can rewrite its history and defeat that test.
+- The time in the log is written by the workflow and the verifier page does not check the OpenTimestamps proof. Only a completed proof, checked with `ots verify` (needs a Bitcoin node), gives a time that does not depend on this repository. A proof shows the hash existed; it cannot show that a log line was not removed.
+- The heat-log mode shows an Anchor panel but exports no chain JSON, so a buyer cannot run the chain check in the verifier for those receipts.
+- A GitHub copy of the log can lag by a few minutes.
+- The `anchor` table under "Data schema" is a product design. What is implemented is the log described above, with four fields: time, head hash, chain length and label.
 
 ## What a heat log should record
 
@@ -319,5 +343,7 @@ Receipts are the core output. Scheduling is enabled only when the break-even che
 ## Limits
 
 Results are synthetic. Quality is covered for grade mixing and holding time only. CBAM scope for specific castings is unconfirmed. The receipt is data for a verifier, not a verified report.
+
+Anchoring shows that a chain head existed by a certain time and that a chain matching it has not been rewritten since. It does not show that the readings are true. It is run by hand by the repository maintainer; see "Tamper evidence" for what it does not cover.
 
 The plant described its holding power from panel readings it has seen, not from a logged measurement. Start and tap definitions are as the plant stated them.

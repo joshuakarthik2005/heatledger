@@ -30,17 +30,29 @@
   $("h01").innerHTML = '<table><tr><td>Tonnes</td><td>1.16</td></tr><tr><td>Energy kWh</td><td>' + r01.kwh + '</td></tr><tr><td>kWh/t</td><td>' + r01.kwh_per_t + '</td></tr><tr><td>kgCO₂e/t (0.710)</td><td>' + r01.kgco2e_per_t + '</td></tr><tr><td>Hash</td><td class="hash">' + r01.hash + "</td></tr></table>";
 
   let chain = null, anchor = null, meta = null;
+  // The Anchor panel, shown wherever receipts have been issued. Its buttons publish nothing.
+  function anchorPanel(id, x) {
+    const box = $(id); if (!x) { box.innerHTML = ""; return; }
+    const record = E.anchorRecord(x);
+    box.innerHTML = '<h3 style="margin-top:14px">Anchor</h3><p>Head hash (' + x.length + ' heats): <span class="hash">' + x.head + "</span></p>" +
+      '<p><button class="act" data-a="copy">Copy head hash</button> <button class="act alt" data-a="record">Download anchor record (JSON)</button></p><p class="note" data-a="msg"></p>' +
+      '<p class="note">These buttons publish nothing. The head is anchored only when the repository maintainer runs the anchor workflow with it, which adds it to the public anchor log. An anchor shows that this chain head existed by that time, not that the data are true.</p>';
+    const msg = box.querySelector('[data-a="msg"]');
+    box.querySelector('[data-a="copy"]').onclick = () => copyText(x.head).then(done => { msg.textContent = done ? "Head hash copied." : "Copy was blocked by the browser. Select the hash above."; });
+    box.querySelector('[data-a="record"]').onclick = () => { download("heatledger_anchor_" + x.head.slice(0, 12) + ".json", JSON.stringify(record, null, 2), "application/json"); msg.textContent = "Anchor record downloaded."; };
+  }
   function genDay() {
     const cfg = BASE, rng = E.makeRng(+$("seed1").value || 1), { q, d, noise } = E.makeDay(rng);
     const ev = E.evaluate(E.planDP(q, d, cfg), q, d, noise, cfg), series = E.powerSeries(ev.recs, cfg, rng);
     const det = E.detectClean(series, cfg.hold_kw), m = E.matchHeats(ev.recs, det), heats = [], rows = [];
     m.pairs.sort((a, b) => a[1][0] - b[1][0]).forEach(([rec, [s, e]], n) => heats.push({ id: "H" + String(n + 1).padStart(2, "0"), start: s, end: e, tonnes: +rec.tonnes.toFixed(2), kw: Array.from(series.slice(s, e), v => +v.toFixed(1)), cost: rec.cost, truth: rec.kwh }));
     chain = E.buildChain(heats); anchor = chain[chain.length - 1].hash; meta = heats;
+    anchorPanel("anchorP1", { head: anchor, length: chain.length, issuedAt: new Date().toISOString(), efLabel: E.CEA_EF.label });
     let prev = E.ZERO;
     heats.forEach((h, n) => { const r = E.receiptFromReadings(h, prev, cfg, h.cost); prev = chain[n].hash; const err = 100 * Math.abs(r.kwh - h.truth) / h.truth;
       rows.push("<tr><td>" + h.id + "</td><td>" + clock(h.start) + "–" + clock(h.end) + "</td><td>" + h.tonnes + "</td><td>" + r.kwh + "</td><td>" + r.kwh_per_t + "</td><td>₹" + r.rs_per_t + "</td><td>" + r.kgco2e_per_t + "</td><td>" + f1(err) + "%</td><td class=hash>" + r.hash + "</td></tr>"); });
     $("rec").innerHTML = "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>₹/t</th><th>kgCO₂e/t</th><th>vs truth</th><th>Hash</th></tr>" + rows.join("") + "</table>";
-    $("anchorLine").innerHTML = "Detected " + heats.length + " of " + ev.recs.length + " simulated heats. Anchor (head hash, posted externally): <span class=hash>" + anchor.slice(0, 16) + "…</span>"; $("tOut").textContent = "";
+    $("anchorLine").innerHTML = "Detected " + heats.length + " of " + ev.recs.length + " simulated heats. Anchor (head hash): <span class=hash>" + anchor.slice(0, 16) + "…</span>"; $("tOut").textContent = "";
   }
   const edit = d => { d.kw = d.kw.map(x => Math.round(x * 0.9 * 10) / 10); };
   function tamper(kind) { if (!chain || chain.length < 3) return; let t;
@@ -197,7 +209,7 @@
     const P0 = E.parseHeatLog($("csv").value); userMap = { sig: P0.headers.join(""), map, weightUnit: $("mapUnit").value }; calc(); };
   $("csv").addEventListener("input", () => { userMap = null; });
   function calc() {
-    const P = parseLog(), set = settings(), ef = set.ef, tar = +$("tar").value; lastRows = []; $("outCard").style.display = "block"; $("flagBox").innerHTML = "";
+    const P = parseLog(), set = settings(), ef = set.ef, tar = +$("tar").value; lastRows = []; $("outCard").style.display = "block"; $("flagBox").innerHTML = ""; anchorPanel("anchorP2", null);
     $("mapBox").innerHTML = ""; lastStats = null;
     if (set.error) { $("lWarn").innerHTML = '<div class="warn">' + esc(set.error) + " No receipts until this is fixed (Receipt settings, above).</div>"; $("sumTiles").innerHTML = ""; $("tbl").innerHTML = ""; return; }
     lastSet = set;
@@ -213,6 +225,7 @@
       const avgKw = dur > 0 ? r.kwh / (dur / 60) : 0, unc = E.uncertainty({ kwh: r.kwh, tonnes: r.tonnes, startKw: avgKw, endKw: avgKw }, set.unc, ef);
       const g = Object.assign({}, r, { date, unc, rsT: cost / r.tonnes, hash: hash.slice(0, 12), full: hash, prev: prev.slice(0, 12) }); prev = hash; return g; });
     lastRows = good; const S = E.logStats(good, ef); lastStats = S;
+    anchorPanel("anchorP2", { head: good[good.length - 1].full, length: good.length, issuedAt: new Date().toISOString(), efLabel: set.efLabel });
     const sk = P.skipped.length ? " (" + P.skipped.length + " rows skipped)" : "";
     $("sumTiles").innerHTML = tile(good.length, "heats read" + sk) + tile(S.all.tonnes.toFixed(2) + " t", "total metal") + tile(Math.round(S.all.kwh_t) + " kWh/t", "weighted average (range " + Math.round(S.min) + "–" + Math.round(S.max) + ")") + tile(Math.round(S.all.kg_t) + " kgCO₂e/t", "at " + ef + " tCO₂/MWh");
     $("tbl").innerHTML = "<table><tr><th>Heat</th>" + (hasGrade ? "<th>Grade</th>" : "") + "<th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>₹/t</th><th>kgCO₂e/t</th>" + (hasHold ? "<th>Hold min</th>" : "") + (hasRem ? "<th>Remarks</th>" : "") + "<th>Hash</th></tr>" +
@@ -315,6 +328,7 @@
     const fp = { verdict: CHK ? CHK.R.verdict : "NOT RUN", rows: R.rows.map((r, n) => { const row = logRow(idx[n]);
       return { id: r.id, heatNo: row ? row.heat : "", grade: heats[n].grade, tonnes: r.tonnes, kwh: r.kwh, perT: r.kwh_per_t, kgPerT: r.kgco2e_per_t, u: r.unc, unverified: failed, hash: R.chain[n].hash, date: heats[n].date }; }) };
     SER.issued = { R, idx, unverified: failed, set, fp }; $("matchNote").textContent = ""; issuedCtx = { chain: R.chain, anchor: R.chain[R.chain.length - 1].hash };
+    anchorPanel("anchorP3", { head: issuedCtx.anchor, length: R.chain.length, issuedAt: new Date().toISOString(), efLabel: set.efLabel });
     $("recCard").style.display = "block"; $("expNote2").textContent = failed ? "UNVERIFIED: data checks failed; every payload in this chain carries status UNVERIFIED." : "";
     $("sRec").innerHTML = (failed ? '<div class="warn"><b>UNVERIFIED.</b> Data checks failed; these receipts are marked UNVERIFIED.</div>' : "") + "<table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Prev hash</th><th>Hash</th></tr>" + R.rows.map(r => "<tr><td>" + r.id + "</td><td>" + abs(r.start) + "–" + abs(r.end) + "</td><td>" + r.tonnes + "</td><td>" + pm(r.kwh, r.unc.kwh) + "</td><td>" + pm(r.kwh_per_t, r.unc.kwh_per_t) + "</td><td>" + pm(r.kgco2e_per_t, r.unc.kgco2e_per_t) + "</td><td class=hash>" + r.prev_hash + "</td><td class=hash>" + r.hash + "</td></tr>").join("") + "</table>";
     // side-by-side vs heat log

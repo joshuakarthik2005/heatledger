@@ -1,0 +1,54 @@
+name: anchor
+on:
+  workflow_dispatch:
+    inputs:
+      head_hash:
+        description: "Chain head hash (64 hex characters)"
+        required: true
+      chain_length:
+        description: "Number of heats in the chain"
+        required: true
+      label:
+        description: "Public label. No foundry or person names."
+        required: false
+  schedule:
+    - cron: "17 3 * * 1"   # Mondays 03:17 UTC: complete pending OpenTimestamps proofs
+
+permissions:
+  contents: write
+
+concurrency:
+  group: anchor-log
+
+jobs:
+  anchor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install opentimestamps-client==0.8.0
+      - name: Append the anchor
+        if: github.event_name == 'workflow_dispatch'
+        env:   # inputs go through the environment, never into the shell script text
+          HEAD_HASH: ${{ inputs.head_hash }}
+          CHAIN_LENGTH: ${{ inputs.chain_length }}
+          LABEL: ${{ inputs.label }}
+        run: python tools/anchor.py add --head "$HEAD_HASH" --length "$CHAIN_LENGTH" --label="$LABEL"
+      - name: Upgrade pending proofs
+        if: github.event_name == 'schedule'
+        run: python tools/anchor.py upgrade
+      - name: Check the log is append-only
+        run: python tools/anchor.py check
+      - name: Commit and push
+        run: |
+          git add anchors
+          if git diff --cached --quiet; then echo "Nothing to commit."; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Anchor log update"
+          git pull --rebase origin main
+          python tools/anchor.py check
+          git push origin HEAD:main

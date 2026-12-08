@@ -1,0 +1,2 @@
+# HeatLedger anchor log. Append-only: existing lines are never edited or removed.
+# UTC time <TAB> chain head hash <TAB> chain length <TAB> label

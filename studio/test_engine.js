@@ -484,5 +484,27 @@ ok(/anchor/.test(E.verifyChain(rc, anchor)), "rechain fails vs anchor");
 const cfg = E.BASE, sm = E.summarize(E.study(90, 1, cfg), cfg);
 console.log("JS study (own RNG): save kWh/t", sm.save_kwh_t.toFixed(1), "hold b/p", sm.b.hold_h_day.toFixed(1), sm.p.hold_h_day.toFixed(1), "late b/p", sm.b.late_min_day.toFixed(1), sm.p.late_min_day.toFixed(1));
 ok(sm.save_kwh_t > 5 && sm.save_kwh_t < 25, "study saving in plausible range");
-console.log(fail ? fail + " FAILED" : "ALL PASS");
-process.exit(fail ? 1 : 0);
+// ---- anchor log: found / not found / unreadable ----
+async function anchorTests() {
+  const head = E.sha256("synthetic head"), other = E.sha256("another"), TAB = String.fromCharCode(9), NL = String.fromCharCode(10);
+  const line = (t, h, n, l) => [t, h, n, l].join(TAB) + NL;
+  const log = "# comment" + NL + line("2026-01-03T00:00:00Z", head, 4, "again") + line("2026-01-02T03:04:05Z", head, 4, "synthetic") + "garbage " + other + NL;
+  const hit = E.findAnchor(log, " " + head.toUpperCase() + " ");
+  ok(hit.status === "found" && hit.time === "2026-01-02T03:04:05Z" && hit.length === 4 && hit.label === "synthetic", "anchor found, earliest line");
+  ok(E.findAnchor(log, other).status === "not_found", "anchor not found (a malformed line does not count)");
+  ok(E.findAnchor(log, "abc").status === "invalid", "anchor input checked");
+  let asked = "";
+  const serve = text => async url => { asked = url; return { ok: true, status: 200, text: async () => text }; };
+  ok((await E.lookupAnchor(head, serve(log))).status === "found" && asked === E.ANCHOR_LOG_URL && !asked.includes(head), "lookup found; the hash is not sent");
+  ok((await E.lookupAnchor(other, serve(log))).status === "not_found", "lookup not found");
+  ok((await E.lookupAnchor(head, async () => ({ ok: false, status: 404 }))).status === "unavailable", "missing log is not reported as not found");
+  ok((await E.lookupAnchor(head, async () => { throw new Error("offline"); })).status === "unavailable", "offline is not reported as not found");
+  const published = require("fs").readFileSync(require("path").join(__dirname, "..", "anchors", "anchors.log"), "utf8").split(NL).filter(l => l && l[0] !== "#");
+  ok(E.parseAnchorLog(published.join(NL)).length === published.length, "every line of the published log parses");
+  const rec = E.anchorRecord({ head, length: 4, issuedAt: "2026-01-02T03:04:05.000Z", efLabel: "x" });
+  ok(JSON.stringify(Object.keys(rec)) === '["head_hash","chain_length","issued_at","heat_count","emission_factor_label"]' && rec.heat_count === 4, "anchor record fields");
+}
+anchorTests().then(() => {
+  console.log(fail ? fail + " FAILED" : "ALL PASS");
+  process.exit(fail ? 1 : 0);
+});

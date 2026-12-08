@@ -324,6 +324,28 @@
 
   // ---- chain export / verify helpers (format: JSON array of {payload, hash}) ----
   function exportChain(chain) { return JSON.stringify(chain.map(c => ({ payload: c.payload, hash: c.hash })), null, 2); }
+  // ---- external anchoring (log written by tools/anchor.py) ----
+  const ANCHOR_LOG_URL = "https://raw.githubusercontent.com/joshuakarthik2005/heatledger/main/anchors/anchors.log";
+  function anchorRecord(x) { // x: {chain head, length, issuedAt, efLabel}; one receipt per heat, so both counts are equal
+    return { head_hash: x.head, chain_length: x.length, issued_at: x.issuedAt, heat_count: x.length, emission_factor_label: x.efLabel };
+  }
+  function parseAnchorLog(text) {
+    return String(text).split(/\r?\n/).map(l => /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\t([0-9a-f]{64})\t([1-9]\d*)\t(.*)$/.exec(l)).filter(Boolean)
+      .map(m => ({ time: m[1], head: m[2], length: Number(m[3]), label: m[4] }));
+  }
+  function findAnchor(text, head) { // the earliest line for this head
+    const h = String(head || "").trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(h)) return { status: "invalid" };
+    const hit = parseAnchorLog(text).filter(a => a.head === h).sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))[0];
+    return hit ? Object.assign({ status: "found" }, hit) : { status: "not_found", head: h };
+  }
+  async function lookupAnchor(head, fetchFn) { // a log that cannot be read is "unavailable", never "not found"
+    if (findAnchor("", head).status === "invalid") return { status: "invalid" };
+    try { const r = await fetchFn(ANCHOR_LOG_URL, { cache: "no-store" });
+      if (!r.ok) return { status: "unavailable", reason: "HTTP " + r.status };
+      return findAnchor(await r.text(), head);
+    } catch (e) { return { status: "unavailable", reason: e.message }; }
+  }
   function parseChainJson(text) {
     if (!String(text).trim()) return { error: "Paste the receipt chain JSON first." };
     let a; try { a = JSON.parse(text); } catch (e) { return { error: "Not valid JSON: " + e.message }; }
@@ -899,7 +921,7 @@
 
   return { BASE, pyround, pyFloat, multMinute, avgm, meltMin, makeRng, makeDay, baselinePlan, planDP, evaluate, study, summarize,
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
-    exportChain, parseChainJson, verifyChainDetail, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
+    exportChain, parseChainJson, verifyChainDetail, ANCHOR_LOG_URL, anchorRecord, parseAnchorLog, findAnchor, lookupAnchor, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
     describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
     hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500, REAL500, realDay, realDays, realRun, realStudy, LOG_FIELDS };
 });

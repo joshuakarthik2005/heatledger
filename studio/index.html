@@ -14,8 +14,8 @@
   <div class="row" style="align-items:end"><div><label>Day seed</label><input id="seed1" type="number" value="3"></div><div><button class="act" id="gen">Generate day &amp; receipts</button></div></div>
   <div class="tw" id="rec"></div><p class="mut" id="anchorLine"></p>
   <p><button class="act" id="expChain">Export chain JSON</button> <button class="act" id="copyAnchor">Copy anchor</button> <a href="verify.html">Open the verifier →</a></p>
-  <p class="note" id="expNote">Export gives a JSON array of {payload, hash}; the anchor is the head (last) hash. Paste both into the verifier.</p></div>
- <div class="card"><h2>Tamper test</h2><p class="mut">The head hash is posted to a third party each shift (the anchor). Try to cheat:</p>
+  <p class="note" id="expNote">Export gives a JSON array of {payload, hash}; the anchor is the head (last) hash. Paste both into the verifier.</p><div id="anchorP1"></div></div>
+ <div class="card"><h2>Tamper test</h2><p class="mut">The head hash is the anchor: once it is recorded outside the plant, a later edit shows. Try to cheat:</p>
   <button class="act alt" id="tEdit">Edit heat 3 by −10%</button> <button class="act alt" id="tRe">Edit heat 3 and recompute every later hash</button> <button class="act" id="tReset">Reset</button>
   <p id="tOut" style="margin-top:10px"></p></div>
 </section>
@@ -79,7 +79,7 @@
  <div id="mapBox"></div>
  <div class="row" style="align-items:end"><div><label>Base tariff ₹/kWh</label><input id="tar" type="number" step="0.1" value="7"></div>
  <div><button class="act" id="calc">Compute receipts</button> <button class="act alt" id="sample">Load synthetic sample</button></div></div></div>
- <div class="card" id="outCard" style="display:none"><h2>Results</h2><div id="lWarn"></div><div class="row" id="sumTiles"></div><div class="tw" id="tbl"></div><div id="flagBox"></div>
+ <div class="card" id="outCard" style="display:none"><h2>Results</h2><div id="lWarn"></div><div class="row" id="sumTiles"></div><div class="tw" id="tbl"></div><div id="flagBox"></div><div id="anchorP2"></div>
   <p style="margin-top:10px"><button class="act" id="dl">Download receipts CSV</button></p><p class="note" id="yNote"></p></div>
  </div>
  <div id="mSer" style="display:none">
@@ -99,7 +99,7 @@
   <div class="row" style="align-items:end"><div><label>Heat-log day offset (days after the series' first day)</label><input id="dayOff" type="number" value="0" step="1"></div><div><button class="act alt" id="matchBtn">Match to heat log by time</button> <button class="act" id="issue">Issue receipts</button></div></div>
   <p class="mut" id="matchNote"></p><div class="tw" id="detTbl"></div></div>
  <div class="card" id="recCard" style="display:none"><h2>Receipts (hash-chained)</h2><div class="tw" id="sRec"></div>
-  <p><button class="act" id="expChain2">Export chain JSON</button> <button class="act" id="copyAnchor2">Copy anchor</button> <a href="verify.html">Open the verifier →</a></p><p class="note" id="expNote2"></p>
+  <p><button class="act" id="expChain2">Export chain JSON</button> <button class="act" id="copyAnchor2">Copy anchor</button> <a href="verify.html">Open the verifier →</a></p><p class="note" id="expNote2"></p><div id="anchorP3"></div>
   <div id="cmpBox"></div><h2 style="margin-top:14px">Calibration</h2><div id="calBox"></div></div>
  </div>
 <div class="card" id="repCard"><h2>Pilot report</h2><p class="mut">A clean A4 page with your summary, per-heat receipts, anchor and limits, ready to print or save as PDF. It is built in your browser; nothing is uploaded.</p>
