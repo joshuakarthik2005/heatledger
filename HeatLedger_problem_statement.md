@@ -14,7 +14,7 @@
 1. **Measure:** a three-phase true-RMS Modbus meter on the furnace. Operators enter only tonnes tapped.
 2. **Live heat view:** power curve against plan, kWh so far, projected kWh/t, holding against the grade limit, minutes to the pour, one next action.
 3. **Plan:** heat sizes and start times from the day's pour file (Excel or Tally), with a dial between energy and on-time pours.
-4. **Prove:** per-heat kWh/t, Rs/t and kgCO2e/t in a hash-chained log; the head hash is posted outside the foundry each shift. The hash shows the log was not edited after posting; it does not prove the meter read correctly.
+4. **Prove:** per-heat kWh/t, Rs/t and kgCO2e/t in a hash-chained log. The head hash can be anchored on demand in a public append-only log (with an OpenTimestamps proof); per-shift anchoring is not automated. The hash shows the log was not edited after anchoring; it does not prove the meter read correctly.
 5. **Calibrate:** holding power and per-heat overhead are measured from the first 30 heats (simulated: 52.5 kW and 93 kWh estimated against true 50 and 90, from 35 heats), which decides whether scheduling pays (section 7).
 
 ## 3. Quality and throughput guardrails (simulated)

@@ -398,7 +398,7 @@ def verify(chain, anchor_head):
 
 def tamper_demo(o, cfg):
     series = power_series(o["b"]["recs"], cfg, np.random.default_rng(5))
-    chain = build_chain(o["b"]["recs"], series); anchor = chain[-1][1]       # emailed/posted daily to a third party
+    chain = build_chain(o["b"]["recs"], series); anchor = chain[-1][1]       # stands for a copy held outside the plant; posting it is not automated
     r = {"honest": verify(chain, anchor)}
     t = list(chain); d = json.loads(t[2][0]); d["kw"] = [round(x * 0.9, 1) for x in d["kw"]]
     t[2] = (json.dumps(d, separators=(",", ":")), t[2][1]); r["edit_one_heat"] = verify(t, anchor)

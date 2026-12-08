@@ -251,7 +251,7 @@ python make_replay.py        # renders the replay clip from live_heat_H01.json
 
 **What is not covered**
 
-- Anchoring is manual and needs write access to this repository. A foundry cannot anchor by itself, and nothing anchors each shift automatically. The problem statement describes posting each shift; that is not automated.
+- Anchoring is manual and needs write access to this repository. A foundry cannot anchor by itself, and nothing anchors each shift automatically.
 - The time between issuing and anchoring is unprotected: receipts can be changed and reissued before the head is anchored.
 - The log is "append-only" by convention and by a test (`python tools/test_anchor.py`) that fails if any commit changed an earlier line. Whoever controls the repository can rewrite its history and defeat that test.
 - The time in the log is written by the workflow and the verifier page does not check the OpenTimestamps proof. Only a completed proof, checked with `ots verify` (needs a Bitcoin node), gives a time that does not depend on this repository. A proof shows the hash existed; it cannot show that a log line was not removed.
