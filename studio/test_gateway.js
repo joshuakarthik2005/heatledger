@@ -9,7 +9,8 @@ const HEAD = "Timestamp,Total_kW,Voltage_V,Current_A,PF,Freq_Hz,Samples,Energy_c
 for (const f of files) {
   const name = path.basename(f), text = fs.readFileSync(f, "utf8"), lines = text.split(/\r?\n/).filter(l => l.trim()), rows = lines.slice(1).map(l => l.split(","));
   ok(lines[0] === HEAD, name + ": the gateway's column header");
-  const r = E.parseSeries(text);
+  // The gateway writes local clock time with no time zone, so a fixed "now" keeps the future-date check from depending on the machine running the test.
+  const r = E.parseSeries(text, { now: new Date(2030, 0, 1) });
   ok(r.errors.length === 0 && !r.needsMapping, name + ": imports with no errors " + JSON.stringify(r.errors));
   ok(r.warnings.length === 0, name + ": no warnings " + JSON.stringify(r.warnings));
   ok(r.mapping.kw === "Total_kW" && r.wattsConverted === false, name + ": unit is kW, read from Total_kW, not converted from watts");
