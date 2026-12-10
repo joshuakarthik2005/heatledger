@@ -383,6 +383,10 @@
     $("scsv").value = S.series; serMap = null; $("csv").value = S.log; $("np").value = 1500; $("mt").value = 200; mtTouched = true; $("he").value = 100; calc(); detect();
     $("sWarn").insertAdjacentHTML("afterbegin", '<div class="warn"><b>SYNTHETIC sample.</b> Four simulated days generated in your browser by the reference model (engine.powerSeries) with nameplate 1500 kW and melt threshold 200 kW; a synthetic heat log was also loaded into the Heat log mode so you can try matching. No real foundry data.</div>'); };
 
+  $("sGateway").onclick = () => { const G = window.HL_GATEWAY; if (!G) { warnBox("sWarn", ["The gateway sample did not load."]); return; }
+    $("scsv").value = G.csv; serMap = null; $("np").value = 1.5; $("mt").value = 0.8; mtTouched = true; $("he").value = 0.2; detect();
+    $("sWarn").insertAdjacentHTML("afterbegin", '<div class="warn"><b>' + esc(G.label) + ".</b> Twenty minutes written by the bench gateway while it read a simulated Modbus meter (a software load of about 1.5 kW). Nothing here was measured on a furnace or on any real meter. Nameplate 1.5 kW, melt threshold 0.8 kW and holding estimate 0.2 kW were set for it. The simulator pauses for 2 of every 6 minutes, less than the 6-minute gap the detector needs to split heats, so the run reads as one heat.</div>"); };
+
   // --- product footprint export (CSV / JSON) ---
   function footprintOf(kind) { // -> {method, csv, json} or null when there are no receipts of that kind
     let x = null;

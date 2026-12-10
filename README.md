@@ -20,6 +20,7 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
 | `heatledger_500kg_real.py` | 500 kg, real-timing scenario (synthetic; holding power unmeasured) |
 | `heatledger_500kg.py`, `results/` | 500 kg first version with rated-power melts (synthetic), and result files for both |
+| `hardware_kit/` | Bench metering node kit: firmware (written, not built), gateway and simulated meter, docs. Simulated meter only; no furnace data (see "Hardware node") |
 | `design/`, `tools/make_design.py` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains; `10_` serves an invented log line and says so on the image) |
 
 ## Architecture
@@ -326,6 +327,24 @@ Receipts give per-heat electricity energy and electricity-based carbon for buyer
 "Product footprint export" (Your data tab and pilot report) writes CSV and JSON, one entry per heat: heat id and number, date, grade, charge weight, kWh, kWh/t, emission factor and its label, kgCO2e/t, the uncertainty terms, the UNVERIFIED flag, receipt hash and chain head hash, method (meter series or heat log) and the data-check verdict ("NOT RUN" for heat logs and for series without panel readings). Both start with "Electricity-based footprint (grid). Not a CBAM declaration."
 
 Date and grade, when present, are inside each receipt's hashed payload, and the verifier shows them. The date comes from a dated meter series, or from "Date of the first day" in Receipt settings (a heat log keeps clock times only). The grade of a meter-series receipt comes from the matched heat-log row. Chains made without these fields verify as before.
+
+## Hardware node (bench kit; simulated meter only)
+
+`hardware_kit/` holds a small bench metering node: ESP32 firmware for a PZEM-004T meter, a Python gateway that polls it over Modbus TCP and writes a 1-minute series CSV for the Studio, a simulated Modbus meter, and docs (bill of materials, wiring, safety, an accuracy test protocol). It was copied in as provided. The only edits since are a one-line note in `hardware_kit/README.md` and in `docs/ACCURACY_TEST_PROTOCOL.md` about the per-minute counter column, and the usage line of `modbus_sim.py` (`--speed` corrected to `--cycle`).
+
+- **Firmware status:** [to be updated after the bench build]
+- The firmware source is written. Nothing in this repository says it has been compiled or run on hardware.
+- **The gateway is tested against a simulated meter only.** No real meter has been read by it. `.github/workflows/gateway.yml` starts `modbus_sim.py` with a 60-second cycle, runs the gateway for 3 minutes, and fails if the CSV has fewer than 3 full-minute rows, a Total_kW outside 0-2 kW, or energy from the rows (Total_kW x 1/60 h, rows 2 onward) that differs from the counter difference (last row minus first) by more than 3 percent (`tools/check_gateway_csv.py`). The 60-second cycle only tests the plumbing. The per-minute `Counter_vs_mean_pct` column is not checked: it is noisy at low load.
+- `studio/test_gateway.js` (run in CI) loads the gateway CSVs through `parseSeries` and checks: no errors or warnings, unit kW, 1-minute step, every row read, and the rows' energy within 3 percent of the counter's difference. The kit's 12-row sample and the Studio's 20-row sample both pass.
+- **No furnace data comes from this node.** It is for a small load on a bench, never for a furnace feeder (see `hardware_kit/docs/SAFETY.md`). No hardware or accuracy result is claimed. The bench accuracy test in `hardware_kit/docs/ACCURACY_TEST_PROTOCOL.md` has not been run.
+- **Sample files are SIMULATED:** `hardware_kit/test/gateway_sim_sample.csv` and `studio/samples/SIMULATED_gateway_20min.csv` (made with `modbus_sim.py --cycle 360` and a 20-minute gateway run, rebuilt into `studio/gateway_sample.js` by `tools/make_gateway_sample.py`). In the Studio, Your data, meter series mode, "Load gateway sample (simulated meter)" loads the 20-minute one, labelled "simulated meter, not real data".
+
+**Found while testing**
+
+- The Studio detects **one heat** in the 20-minute sample (a single run of 20 minutes), not several. The simulator's cycle is 4 minutes of melt, then 2 minutes of hold and idle, and the detector only starts a new heat after a pause of more than 6 minutes. The sample shows three simulated melt, hold and idle cycles. It does not match any real heats.
+- The energy counter has 1 Wh resolution, so the per-minute `Counter_vs_mean_pct` column jumps when a minute's count rounds up or down (the kit's own sample has rows at 3.1 and 4.1). The cumulative comparison is the one to use. Over short windows at varying load it can still be off: in the 20-minute sample, 4 of the 18 three-row windows differ by more than 3 percent (worst 12 percent), which is why the CI run uses the constant-load 60-second cycle.
+- In `hardware_kit/docs/wiring_overview.png` the caption text runs over the ESP32 box (not changed).
+- `--minutes N` counts completed rows, so the run takes N to N+1 minutes.
 
 ## Field evidence (foundry-reported, anonymised, unaudited)
 

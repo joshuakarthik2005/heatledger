@@ -1,0 +1,2 @@
+run_id,date,start_time,end_time,load_description,load_rated_W,duration_min,reference_meter_model,reference_kWh,node_counter_kWh,heatledger_kWh,error_vs_reference_pct,counter_vs_reference_pct,notes
+1,,,,,,,,,,,,,
