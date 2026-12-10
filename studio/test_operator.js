@@ -43,5 +43,9 @@ const w = O.create({ E, seed: 3, store: null }); ev.recs.forEach(x => { w.setNow
 ok(w.view().phase === "done" && w.view().button === "" && w.records().length === ev.recs.length, "after the last heat: done, no button, all heats recorded");
 w.reset(); ok(w.records().length === 0 && w.view().n === 1, "restart clears the demo day");
 
+// early-start note: shown only when Start was pressed more than 5 minutes before the planned start
+const early = (minus) => { const x = O.create({ E, seed: 3, store: null }); x.setNow(ev.recs[0].start - minus); x.press(); return x.view().early; };
+ok(early(15) === true && early(6) === true && early(5) === false && early(0) === false, "early note: 15 and 6 min early yes, 5 and 0 min no");
+ok(O.create({ E, seed: 3, store: null }).view().early !== true, "no early note before Start is pressed");
 console.log(fail ? fail + " FAILED" : "OPERATOR TESTS PASS");
 process.exit(fail ? 1 : 0);

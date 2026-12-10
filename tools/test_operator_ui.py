@@ -60,6 +60,9 @@ def main():
         # waiting
         ok(pg.inner_text("#go") == "Start" and pg.inner_text("#big") == "15", "next heat: Start button, countdown 15 min")
         ok("SYNTHETIC" in pg.inner_text("#syn"), "labelled synthetic")
+        ok("viewport-fit=cover" in pg.evaluate("document.querySelector('meta[name=viewport]').content"), "viewport-fit=cover is set")
+        ok(float(pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.app')).paddingBottom)")) >= 80, "bottom padding is at least 80 px (safe-area inset is added on top on iPhone)")
+        ok(pg.is_hidden("#early"), "no early-start line before Start")
         ok(noscroll(), "no horizontal scroll at %dx%d (waiting)" % (W, H))
         box = pg.locator("#go").bounding_box()
         ok(box["height"] >= 72 and box["width"] >= 300, "Start button is %dx%d px" % (box["width"], box["height"]))
@@ -75,6 +78,9 @@ def main():
         pg.click("#go"); ok(pg.inner_text("#go") == "Tapped", "after Start the button says Tapped")
         pg.evaluate("window.__operator.setNow(window.__operator.plan()[0].start - 5); window.__operatorRender()")
         ok(noscroll(), "no horizontal scroll (melting)")
+        ok(pg.is_visible("#early") and pg.inner_text("#early") == "Started early; the wait comes from the pour schedule.", "Start 15 min early shows the early-start line")
+        ok(pg.evaluate("() => { window.scrollTo(0, document.documentElement.scrollHeight); const r = ['#reset', '#offline', '.foot a'].map(s => document.querySelector(s).getBoundingClientRect().bottom); return r.every(b => b <= window.innerHeight - 80); }"), "scrolled to the bottom, Restart, Offline line and Studio link sit at least 80 px above the screen edge")
+        pg.evaluate("window.scrollTo(0, 0)")
         ok("min until the metal is ready" in pg.inner_text("#unit"), "melting countdown: %s %s" % (pg.inner_text("#big"), pg.inner_text("#unit")))
         shot("12_operator_melting.png")
 

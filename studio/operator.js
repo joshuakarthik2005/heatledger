@@ -49,7 +49,7 @@
         if (st.now < pr.ready) { left = pr.ready - st.now; v.big = String(mins(left)); v.unit = "min until the metal is ready"; var s2 = projectedStatus(pr, r); v.status = s2.text; v.kind = s2.kind; }
         else if (st.now < r.first_due) { left = r.first_due - st.now; v.big = String(mins(left)); v.unit = "min until the pour"; v.status = "Metal ready, waits " + mins(left) + " min for " + pourWord(r); v.kind = "wait"; }
         else { v.big = "0"; v.unit = "pour now"; v.status = st.now - r.first_due >= 1 ? "Pour is " + mins(st.now - r.first_due) + " min past its time" : "Pour due now"; v.kind = st.now - r.first_due >= 1 ? "late" : "ok"; }
-        v.button = "Tapped";
+        v.button = "Tapped"; v.early = r.start - st.started > 5; // pressed Start more than 5 minutes before the planned start
       }
       return v;
     }
