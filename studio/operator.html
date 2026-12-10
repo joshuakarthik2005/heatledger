@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HeatLedger Operator</title>
+<meta name="theme-color" content="#0b0f0d">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{background:#0b0f0d;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;font-size:18px;line-height:1.35;max-width:100%;overflow-x:hidden}
+.app{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;padding:12px 16px 16px;gap:12px;max-width:520px;margin:0 auto}
+.syn{border:2px dashed #ffb35c;border-radius:10px;padding:8px 12px;color:#ffd9a8;font-size:15px;font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.top b{font-size:20px}.top span{color:#d6e0db;font-size:16px}
+.card{background:#16201b;border:2px solid #3b4f46;border-radius:14px;padding:16px;text-align:center}
+.facts{display:flex;justify-content:space-around;gap:8px;flex-wrap:wrap;font-size:30px;font-weight:700;margin-bottom:6px}
+.facts small{display:block;font-size:14px;font-weight:400;color:#d6e0db}
+.big{font-size:104px;line-height:1;font-weight:800;letter-spacing:-2px;margin:6px 0 0;font-variant-numeric:tabular-nums}
+.big.word{font-size:72px}
+.unit{font-size:20px;color:#e8f0ec;margin-top:2px}
+.status{border-radius:12px;padding:14px;font-size:21px;font-weight:700;text-align:center;border:3px solid}
+.status.ok{background:#0f3d2a;border-color:#3ddc97;color:#d5ffe9}.status.wait{background:#3d3208;border-color:#ffd24d;color:#fff3c4}.status.late{background:#4a1612;border-color:#ff7b6b;color:#ffe0db}
+button.go{width:100%;min-height:88px;border:0;border-radius:16px;background:#3ddc97;color:#04140d;font-size:34px;font-weight:800;cursor:pointer}
+button.go:active{background:#8af0c2}button.go:focus-visible,a:focus-visible,button.link:focus-visible{outline:4px solid #fff;outline-offset:3px}
+button.go[hidden]{display:none}
+.foot{color:#d6e0db;font-size:15px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+button.link{background:none;border:2px solid #5f7a6e;color:#fff;border-radius:10px;min-height:48px;padding:0 14px;font-size:16px;cursor:pointer}
+a{color:#9fe3c4}
+#note{min-height:1.4em;color:#d6e0db;font-size:16px;text-align:center}
+</style></head><body>
+<div class="app">
+ <div class="syn" id="syn">SYNTHETIC demo day. Same simulated day as the Studio's Receipts tab. Not a real furnace. Demo clock: 1 minute passes each second.</div>
+ <div class="top"><b>HeatLedger · Operator</b><span id="clock"></span></div>
+ <div class="card" aria-live="polite">
+  <div class="top" style="justify-content:center"><span id="heat"></span></div>
+  <div class="facts"><div><span id="tonnes">–</span><small>tonnes</small></div><div><span id="planned">–</span><small>planned start</small></div></div>
+  <div class="big" id="big">–</div><div class="unit" id="unit"></div>
+ </div>
+ <div class="status ok" id="status" role="status">Loading…</div>
+ <button class="go" id="go" type="button">Start</button>
+ <div id="note" aria-live="polite"></div>
+ <div class="foot"><span id="saved"></span><button class="link" id="reset" type="button">Restart demo day</button></div>
+ <div class="foot"><a href="index.html">← Studio</a><span id="offline"></span></div>
+</div>
+<script src="engine.js"></script><script src="operator.js"></script>
+<script>
+(function () {
+  "use strict"; var $ = function (id) { return document.getElementById(id); }, q = new URLSearchParams(location.search);
+  var speed = q.has("speed") ? Math.max(0, +q.get("speed")) : 1; // demo minutes per real second
+  var store = null; try { store = window.localStorage; store.getItem("x"); } catch (e) { store = null; }
+  var op = HLOperator.create({ E: window.HeatLedgerEngine, seed: +q.get("seed") || 3, store: store });
+  window.__operator = op;
+  function render() {
+    var v = op.view(); $("clock").textContent = "demo clock " + op.clock(op.now()) + (navigator.onLine ? "" : " · offline, still works");
+    $("heat").textContent = v.heat; $("tonnes").textContent = v.tonnes ? v.tonnes + " t" : "–"; $("planned").textContent = v.planned || "–";
+    $("big").textContent = v.big; $("big").className = "big" + (isNaN(+v.big) ? " word" : ""); $("unit").textContent = v.unit;
+    $("status").textContent = v.status; $("status").className = "status " + v.kind;
+    $("go").hidden = !v.button; $("go").textContent = v.button;
+    var n = op.records().length; $("saved").textContent = n + (n === 1 ? " heat" : " heats") + " saved on this phone (synthetic)";
+  }
+  window.__operatorRender = render; // for the browser test
+  $("go").onclick = function () { var r = op.press(); if (r.action === "tap") $("note").textContent = "Recorded " + r.record.heat + ": " + r.record.tonnes + " t, started " + r.record.started + ", tapped " + r.record.tapped + "."; else if (r.action === "start") $("note").textContent = "Started."; render(); };
+  $("reset").onclick = function () { op.reset(); $("note").textContent = "Demo day restarted."; render(); };
+  var last = Date.now(); setInterval(function () { var t = Date.now(), d = (t - last) / 1000; last = t; if (speed > 0) { op.tick(d * speed); render(); } }, 1000);
+  render();
+  function net() { $("offline").textContent = navigator.onLine ? "" : "Offline: still works"; } window.addEventListener("online", net); window.addEventListener("offline", net); net();
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () { });
+})();
+</script></body></html>
