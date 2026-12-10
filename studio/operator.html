@@ -64,6 +64,10 @@ a{color:#9fe3c4}
   var last = Date.now(); setInterval(function () { var t = Date.now(), d = (t - last) / 1000; last = t; if (speed > 0) { op.tick(d * speed); render(); } }, 1000);
   render();
   function net() { $("offline").textContent = navigator.onLine ? "" : "Offline: still works"; } window.addEventListener("online", net); window.addEventListener("offline", net); net();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () { });
+  if ("serviceWorker" in navigator) { // a new service worker taking over an already-controlled page means a new deploy: reload once to run it (the saved heats stay in storage)
+    var had = !!navigator.serviceWorker.controller, reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", function () { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).catch(function () { });
+  }
 })();
 </script></body></html>

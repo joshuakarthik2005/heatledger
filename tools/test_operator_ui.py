@@ -25,6 +25,53 @@ def contrast(a, b):
     return (la + 0.05) / (lb + 0.05)
 
 
+def update_flow_test(ok):
+    """A phone that already has the page cached, then a deploy: the new build must show without waiting out the HTTP cache.
+    The server sends GitHub Pages' Cache-Control: max-age=600. Uses a temporary copy of studio/."""
+    import shutil, subprocess, tempfile
+    from playwright.sync_api import sync_playwright
+    tmp = tempfile.mkdtemp(); d = os.path.join(tmp, "studio")
+    shutil.copytree(os.path.join(ROOT, "studio"), d, ignore=shutil.ignore_patterns("samples", "operator_screens"))
+
+    class Pages(http.server.SimpleHTTPRequestHandler):
+        def end_headers(self):
+            self.send_header("Cache-Control", "max-age=600"); super().end_headers()
+        def log_message(self, *args): pass
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Pages, directory=d))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/operator.html?speed=0" % srv.server_address[1]
+    with sync_playwright() as p:
+        br = p.chromium.launch(channel="chrome"); ctx = br.new_context(viewport={"width": W, "height": H}); pg = ctx.new_page()
+        pg.goto(url); pg.wait_for_function("navigator.serviceWorker.ready.then(r => !!r.active)"); pg.reload(); pg.wait_for_function("!!navigator.serviceWorker.controller")
+        before = pg.evaluate("caches.keys()")
+        with open(os.path.join(d, "operator.js"), "a") as f: f.write("\nwindow.__build = 'v2';\n")  # a deploy: changed file, restamped sw.js
+        subprocess.run(["node", os.path.join(d, "stamp_sw.js")], check=True, capture_output=True)
+        seen = None
+        for n in (1, 2):
+            pg.close(); pg = ctx.new_page(); pg.goto(url)
+            for _ in range(20):
+                try:
+                    seen = pg.evaluate("window.__build || null")
+                    if seen == "v2": break
+                except Exception: pass
+                pg.wait_for_timeout(300)
+            if seen == "v2": break
+        ok(seen == "v2", "after a deploy the new build shows within %d load(s) although the server allows caching for 10 minutes" % n)
+        def keys():
+            try: return pg.evaluate("caches.keys()")
+            except Exception: return None  # the page is reloading because the new service worker took over
+        after = keys()
+        for _ in range(20):  # the new service worker activates a moment after the page shows the new build
+            if after and after != before: break
+            pg.wait_for_timeout(300); after = keys()
+        ok(after is not None and after != before, "the cache name changed with the deploy: %s -> %s" % (before, after))
+        pg.wait_for_load_state("load"); pg.wait_for_timeout(800)
+        ctx.set_offline(True); pg.goto(url)
+        ok(pg.inner_text("#go") in ("Start", "Tapped") and pg.evaluate("window.__build") == "v2", "offline reload still works, on the new build")
+        br.close()
+    srv.shutdown()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="")
@@ -103,6 +150,7 @@ def main():
         pg.wait_for_timeout(300); shot("14_operator_offline.png")
         ctx.set_offline(False)
         br.close()
+    update_flow_test(ok)
     print("console errors:", errors or "none")
     if errors:
         bad.append("console errors")
