@@ -20,7 +20,7 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
 | `heatledger_500kg_real.py` | 500 kg, real-timing scenario (synthetic; holding power unmeasured) |
 | `heatledger_500kg.py`, `results/` | 500 kg first version with rated-power melts (synthetic), and result files for both |
-| `design/` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains) |
+| `design/`, `tools/make_design.py` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains; `10_` serves an invented log line and says so on the image) |
 
 ## Architecture
 
@@ -57,8 +57,8 @@ flowchart LR
 | `plan` | plan_id, heat_seq, pour_ids, tonnes, start_ts, ready_ts, settings_version |
 | `site_settings` | capacity_t, melt_kw, hold_kw, fixed_kwh_per_heat, tariff_slots, grid_ef_kgco2e_per_kwh, grid_ef_source, dial_rs_per_late_min |
 | `heat` | heat_id, start_ts, melt_end_ts, tap_ts, tonnes_tapped, melt_kwh, hold_kwh, aux_kw_removed, kwh_per_t, rs_per_t, kgco2e_per_t, prev_hash, hash |
-| `batch_record` | batch_id, heat_ids, product_code, kwh_total, kgco2e_total, anchor_id |
-| `anchor` | anchor_id, posted_ts, head_hash, heat_count, channel |
+| `batch_record` | batch_id, heat_ids, product_code, kwh_total, kgco2e_total, anchor_head_hash (if anchored) |
+| `anchor_log_line` | time_utc, head_hash, chain_length, label (one line in `anchors/anchors.log`; the proof is `anchors/proofs/<head_hash>.txt.ots`) |
 
 ## Key results (synthetic, 90 calendar days = 78 working days, seed 1)
 
@@ -257,7 +257,6 @@ python make_replay.py        # renders the replay clip from live_heat_H01.json
 - The time in the log is written by the workflow and the verifier page does not check the OpenTimestamps proof. Only a completed proof, checked with `ots verify` (needs a Bitcoin node), gives a time that does not depend on this repository. A proof shows the hash existed; it cannot show that a log line was not removed.
 - The heat-log mode shows an Anchor panel but exports no chain JSON, so a buyer cannot run the chain check in the verifier for those receipts.
 - A GitHub copy of the log can lag by a few minutes.
-- The `anchor` table under "Data schema" is a product design. What is implemented is the log described above, with four fields: time, head hash, chain length and label.
 
 ## What a heat log should record
 
