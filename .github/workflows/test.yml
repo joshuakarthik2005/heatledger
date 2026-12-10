@@ -15,3 +15,4 @@ jobs:
       - run: node studio/test_gateway.js
       - run: node studio/test_operator.js
       - run: node studio/test_sw.js
+      - run: node studio/test_dashboard.js

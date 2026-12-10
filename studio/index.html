@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="style.css"></head><body>
 <header><h1>HeatLedger Studio</h1><p>Prototype · reference model with SYNTHETIC data · everything runs in your browser, nothing is uploaded · <a href="verify.html" id="vLink">Verify a receipt chain →</a> · <a href="operator.html">Operator view (phone) →</a></p></header>
 <div class="banner">Numbers on the first three tabs come from a simulated foundry (assumptions in the Break-even tab). Only the “Your data” tab uses numbers you supply.</div>
-<nav id="tabs"><button data-t="t1" class="on">1 · Receipts</button><button data-t="t2">2 · Planner</button><button data-t="t3">3 · Break-even</button><button data-t="t4">4 · Your data</button></nav>
+<nav id="tabs"><button data-t="t1" class="on">1 · Receipts</button><button data-t="t2">2 · Planner</button><button data-t="t3">3 · Break-even</button><button data-t="t4">4 · Your data</button><button data-t="t5">5 · Dashboard</button></nav>
 <main>
 <section id="t1" class="on">
  <div class="row"><div class="card"><h2>Live heat view (replay of heat H01)</h2><canvas id="live" width="760" height="330"></canvas>
@@ -111,5 +111,17 @@
  <p><label><input type="checkbox" id="bom" checked style="width:auto"> Add a UTF-8 byte-order mark to CSV exports, so Excel reads non-English text correctly</label></p>
  <p class="mut" id="fpNote"></p></div>
 </section>
+<section id="t5">
+ <div class="card"><h2>Dashboard: per day, baseline vs plan</h2>
+  <div class="row" style="align-items:end">
+   <div><label for="dashSrc">Data</label><select id="dashSrc"><option value="demo">Synthetic multi-day demo (10 days, seed 3)</option><option value="heat">Heat log (Your data tab)</option><option value="series">Meter series (Your data tab)</option></select></div>
+   <div><label for="dashProv">This data is</label><select id="dashProv"><option value="synthetic">synthetic</option><option value="plant-reported">plant-reported (anonymised, unaudited)</option><option value="measured">measured</option></select></div>
+   <div><label for="dashN">Last N receipts</label><input id="dashN" type="number" min="1" max="50" value="10"></div></div>
+  <p class="note" id="dashInfo"></p></div>
+ <div id="dashMsg"></div>
+ <div class="row" id="dashCharts"></div>
+ <p class="note" id="dashSave"></p>
+ <div class="card"><h2>Last receipts</h2><div class="tw" id="dashTable"></div></div>
+</section>
 </main>
-<script src="engine.js"></script><script src="data500.js"></script><script src="data500real.js"></script><script src="gateway_sample.js"></script><script src="app.js"></script></body></html>
+<script src="engine.js"></script><script src="dashboard.js"></script><script src="data500.js"></script><script src="data500real.js"></script><script src="gateway_sample.js"></script><script src="app.js"></script></body></html>
