@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
   var MIN_DAYS = 5;
-  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)" };
+  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)", "measured-plant": "MEASURED (plant meter, unaudited)" };
   var COLORS = { baseline: "#f08a4b", plan: "#5fd3a6", actual: "#5fd3a6", text: "#f1efe8", muted: "#a9b8b0", card: "#1d2e27", grid: "#3a5247" };
 
   function labelFor(source) { return PROVENANCE[source] || "SOURCE NOT SET"; }

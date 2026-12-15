@@ -8,7 +8,7 @@ ok(demo.source === "synthetic" && demo.days.length === 10 && demo.hasPlan, "synt
 
 // ---- 1. labels follow the source label, for each of the three sources (and an unset one) ----
 const mk = src => D.fromRows([0, 1, 2, 3, 4, 5].map(d => ({ id: "H" + d, tonnes: 1.2, kwh: 700 + d, start: d * 1440 + 480, hold: 12 })), src, "x");
-[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
+[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["measured-plant", "MEASURED (plant meter, unaudited)"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
   const v = D.view(src === "synthetic" ? Object.assign({}, demo) : mk(src));
   ok(v.label === label, src + ": view label is " + label);
   ok(v.charts.filter(c => c.shown).length >= 1 && v.charts.every(c => c.label === label), src + ": every chart carries the label");
@@ -20,7 +20,12 @@ ok(D.view(Object.assign({}, mk("synthetic"), { source: "whatever" })).label === 
 const unset = D.view(mk("unset"));
 ok(unset.enough && unset.charts.filter(c => c.shown).length >= 1 && unset.charts.every(c => c.label === "SOURCE NOT SET") && unset.rows.every(r => r.label === "SOURCE NOT SET"), "unset: charts, headings and table rows say SOURCE NOT SET");
 ok(unset.charts.filter(c => c.shown).every(c => c.svg.indexOf(">SOURCE NOT SET</text>") > 0 && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(c.svg)) && /SOURCE NOT SET/.test(D.receiptsHtml(unset)) && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(D.receiptsHtml(unset)), "unset: the SVG, its text alternative and the table carry no other provenance");
-ok(["synthetic", "plant-reported", "measured"].every(s => D.view(mk(s)).label !== "SOURCE NOT SET") && D.PROVENANCE.unset === "SOURCE NOT SET", "choosing a source replaces SOURCE NOT SET");
+// the two MEASURED labels are different and never mixed up
+const mb = D.view(mk("measured")), mp = D.view(mk("measured-plant"));
+ok(mb.label === "MEASURED (bench, small load)" && mp.label === "MEASURED (plant meter, unaudited)" && mb.label !== mp.label, "bench and plant-meter MEASURED labels are distinct");
+ok(mp.charts.filter(c => c.shown).every(c => c.svg.indexOf(">MEASURED (plant meter, unaudited)</text>") > 0 && !/bench|SYNTHETIC|PLANT-REPORTED/.test(c.svg)) && mp.rows.every(r => r.label === "MEASURED (plant meter, unaudited)") && !/bench/.test(D.receiptsHtml(mp)), "plant-meter data: label in every chart, text alternative and table row, never 'bench'");
+ok(mb.charts.filter(c => c.shown).every(c => !/plant meter/.test(c.svg)) && !/plant meter/.test(D.receiptsHtml(mb)), "bench data never says plant meter");
+ok(["synthetic", "plant-reported", "measured", "measured-plant"].every(s => D.view(mk(s)).label !== "SOURCE NOT SET") && D.PROVENANCE.unset === "SOURCE NOT SET", "choosing a source replaces SOURCE NOT SET");
 ok(!/synthetic/i.test(D.view(mk("measured")).charts[0].svg.replace(/dash-kwh_t/g, "")), "measured data is never labelled synthetic");
 
 // ---- 2. under 5 days the charts are hidden, with the stated message ----
