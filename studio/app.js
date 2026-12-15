@@ -421,7 +421,7 @@
 
   // ---------- Tab 5, Dashboard (per-day charts from the current dataset; see dashboard.js) ----------
   (function () {
-    const D = window.HLDashboard; let demo = null; const prov = { heat: "plant-reported", series: "plant-reported" };
+    const D = window.HLDashboard; let demo = null; const prov = { heat: "unset", series: "unset" };
     const rowsHeat = () => lastRows.map(g => ({ id: String(g.heat), tonnes: g.tonnes, kwh: g.kwh, start: g.start, hold: g.hold == null ? null : g.hold }));
     const rowsSeries = () => { const I = SER && SER.issued; if (!I) return []; const t0 = SER.ps.t0 || 0; return I.R.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: t0 + r.start, hold: null })); };
     function dataset() {
@@ -432,7 +432,7 @@
     function render() {
       const k = $("dashSrc").value, ds = dataset(); $("dashProv").value = k === "demo" ? "synthetic" : prov[k]; $("dashProv").disabled = k === "demo";
       const v = D.view(ds, { n: $("dashN").value });
-      $("dashInfo").textContent = ds.name + ". Source label: " + v.label + (k === "demo" ? ". Generated here by the engine's own simulator, planner and evaluate; no real data." : ". The label comes from the selection above (set to synthetic when a sample button loaded the data); the Studio cannot check it.");
+      $("dashInfo").textContent = ds.name + ". Source label: " + v.label + (k === "demo" ? ". Generated here by the engine's own simulator, planner and evaluate; no real data." : ". The label comes from the selection above (set to synthetic when a sample button loaded the data); the Studio cannot check it." + (v.source === "unset" ? " Choose what this data is: synthetic, plant-reported (anonymised, unaudited) or measured (bench, small load)." : ""));
       $("dashMsg").innerHTML = v.enough ? "" : '<div class="card"><p role="status"><b>' + v.message + "</b></p>" + (k === "demo" ? "" : '<p class="mut">Load data on the Your data tab first. Days are counted from the heat start times.</p>') + "</div>";
       $("dashCharts").innerHTML = v.charts.map(c => '<div class="card chartcard" role="group" aria-label="' + c.title + '"><h3><span class="prov">' + c.label + "</span> " + c.title + "</h3>" +
         (c.shown ? c.svg + '<p class="note">' + c.caption + '</p><details><summary>Show the numbers</summary><div class="tw">' + c.table + "</div></details>" : '<p role="status" class="mut">' + c.message + "</p>") + "</div>").join("");
@@ -442,12 +442,12 @@
     $("dashSrc").onchange = render; $("dashN").oninput = render;
     $("dashProv").onchange = () => { const k = $("dashSrc").value; if (k !== "demo") prov[k] = $("dashProv").value; render(); };
     document.querySelector('#tabs button[data-t="t5"]').addEventListener("click", render);
-    // sample buttons load SYNTHETIC data; anything typed or loaded from a file starts as plant-reported until you say otherwise
+    // sample buttons load SYNTHETIC data; anything typed or loaded from a file starts as SOURCE NOT SET until you choose
     $("sample").addEventListener("click", () => { prov.heat = "synthetic"; });
     $("sSample").addEventListener("click", () => { prov.heat = "synthetic"; prov.series = "synthetic"; });
     $("sGateway").addEventListener("click", () => { prov.series = "synthetic"; });
-    $("csv").addEventListener("input", () => { prov.heat = "plant-reported"; }); $("scsv").addEventListener("input", () => { prov.series = "plant-reported"; });
-    $("file").addEventListener("change", () => { prov.heat = "plant-reported"; }); $("sfile").addEventListener("change", () => { prov.series = "plant-reported"; });
+    $("csv").addEventListener("input", () => { prov.heat = "unset"; }); $("scsv").addEventListener("input", () => { prov.series = "unset"; });
+    $("file").addEventListener("change", () => { prov.heat = "unset"; }); $("sfile").addEventListener("change", () => { prov.series = "unset"; });
     window.__dashboardRender = render;
   })();
 })();

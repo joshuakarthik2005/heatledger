@@ -8,14 +8,19 @@ ok(demo.source === "synthetic" && demo.days.length === 10 && demo.hasPlan, "synt
 
 // ---- 1. labels follow the source label, for each of the three sources (and an unset one) ----
 const mk = src => D.fromRows([0, 1, 2, 3, 4, 5].map(d => ({ id: "H" + d, tonnes: 1.2, kwh: 700 + d, start: d * 1440 + 480, hold: 12 })), src, "x");
-[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED"]].forEach(([src, label]) => {
+[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
   const v = D.view(src === "synthetic" ? Object.assign({}, demo) : mk(src));
   ok(v.label === label, src + ": view label is " + label);
   ok(v.charts.filter(c => c.shown).length >= 1 && v.charts.every(c => c.label === label), src + ": every chart carries the label");
   ok(v.charts.filter(c => c.shown).every(c => c.svg.indexOf(">" + label + "</text>") > 0 && c.svg.indexOf("(" + label + ")</title>") > 0), src + ": the label is printed inside each chart and in its text alternative");
   ok(v.rows.length > 0 && v.rows.every(r => r.label === label), src + ": every receipt row carries the label");
 });
-ok(D.view(Object.assign({}, mk("synthetic"), { source: "whatever" })).label === "SOURCE NOT SET", "an unknown source is not given a provenance");
+ok(D.view(Object.assign({}, mk("synthetic"), { source: "whatever" })).label === "SOURCE NOT SET" && D.view(Object.assign({}, mk("synthetic"), { source: undefined })).label === "SOURCE NOT SET", "an unknown or missing source is shown as SOURCE NOT SET");
+// an unset source still draws the charts, but every heading, SVG and table row says SOURCE NOT SET, and never a provenance it was not given
+const unset = D.view(mk("unset"));
+ok(unset.enough && unset.charts.filter(c => c.shown).length >= 1 && unset.charts.every(c => c.label === "SOURCE NOT SET") && unset.rows.every(r => r.label === "SOURCE NOT SET"), "unset: charts, headings and table rows say SOURCE NOT SET");
+ok(unset.charts.filter(c => c.shown).every(c => c.svg.indexOf(">SOURCE NOT SET</text>") > 0 && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(c.svg)) && /SOURCE NOT SET/.test(D.receiptsHtml(unset)) && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(D.receiptsHtml(unset)), "unset: the SVG, its text alternative and the table carry no other provenance");
+ok(["synthetic", "plant-reported", "measured"].every(s => D.view(mk(s)).label !== "SOURCE NOT SET") && D.PROVENANCE.unset === "SOURCE NOT SET", "choosing a source replaces SOURCE NOT SET");
 ok(!/synthetic/i.test(D.view(mk("measured")).charts[0].svg.replace(/dash-kwh_t/g, "")), "measured data is never labelled synthetic");
 
 // ---- 2. under 5 days the charts are hidden, with the stated message ----

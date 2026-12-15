@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Browser test and screenshots for the Studio's Dashboard tab (Playwright with Chrome; manual, not run in CI).
 
-    python tools/test_dashboard_ui.py                  # local server; writes design/15_dashboard_1280.png, 16_dashboard_360.png, 17_dashboard_hidden_360.png
+    python tools/test_dashboard_ui.py                  # local server; writes design/15_dashboard_1280.png, 16_dashboard_360.png, 17_dashboard_hidden_360.png, 18_dashboard_unset_360.png
     python tools/test_dashboard_ui.py --base https://joshuakarthik2005.github.io/heatledger/studio/ --no-shots
 
 All data is synthetic: the engine's simulated days, the Studio's sample buttons, and an invented six-day heat log.
@@ -83,10 +83,15 @@ def main():
             pg.click('#tabs button[data-t="t4"]'); pg.click('#modes button[data-m="mLog"]') if pg.locator('#modes button[data-m="mLog"]').count() else None
             pg.fill("#csv", invented_log(6)); pg.click("#calc"); pg.wait_for_timeout(300)
             pg.click('#tabs button[data-t="t5"]'); pg.select_option("#dashSrc", "heat")
-            ok(pg.input_value("#dashProv") == "plant-reported" and pg.locator("#dashCharts svg").count() == 2, "%d px: typed data starts as plant-reported; kWh/t and holding charts shown, late pours explained" % width)
-            ok(all("PLANT-REPORTED (anonymised, unaudited)" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and "no pour times" in pg.inner_text("#dashCharts"), "%d px: plant-reported label on every chart; late pours says why it is missing" % width)
+            ok(pg.input_value("#dashProv") == "unset" and pg.locator("#dashCharts svg").count() == 2, "%d px: typed data starts as SOURCE NOT SET; kWh/t and holding charts shown, late pours explained" % width)
+            ok(all("SOURCE NOT SET" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and "no pour times" in pg.inner_text("#dashCharts"), "%d px: SOURCE NOT SET on every chart heading; late pours says why it is missing" % width)
+            ok(pg.evaluate("() => [...document.querySelectorAll('#dashCharts svg')].every(s => s.innerHTML.includes('>SOURCE NOT SET</text>') && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(s.innerHTML))"), "%d px: SOURCE NOT SET is inside each SVG" % width)
+            ok(pg.locator("#dashTable td.srcl").count() > 0 and all(pg.locator("#dashTable td.srcl").nth(i).inner_text() == "SOURCE NOT SET" for i in range(pg.locator("#dashTable td.srcl").count())), "%d px: every table row says SOURCE NOT SET" % width)
+            if width == 360 and not a.no_shots: pg.screenshot(path=os.path.join(OUT, "18_dashboard_unset_360.png"), full_page=True)
+            pg.select_option("#dashProv", "plant-reported")
+            ok(all("PLANT-REPORTED (anonymised, unaudited)" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and pg.locator("#dashTable td.srcl").first.inner_text() == "PLANT-REPORTED (anonymised, unaudited)", "%d px: choosing plant-reported labels charts and table" % width)
             pg.select_option("#dashProv", "measured")
-            ok(all("MEASURED" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and "PLANT-REPORTED" not in pg.inner_text("#dashCharts") and pg.locator("#dashTable td.srcl").first.inner_text() == "MEASURED", "%d px: choosing measured changes every label and the table" % width)
+            ok(all("MEASURED (bench, small load)" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and "PLANT-REPORTED" not in pg.inner_text("#dashCharts") and pg.locator("#dashTable td.srcl").first.inner_text() == "MEASURED (bench, small load)", "%d px: choosing measured changes every label and the table" % width)
             ok(noscroll(), "%d px: no horizontal scroll with own data" % width)
             ctx.close()
         br.close()
