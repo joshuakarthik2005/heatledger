@@ -2,7 +2,7 @@
 // Network first (revalidating, so the browser's HTTP cache cannot serve an old copy), with a 2-second limit;
 // the cache answers when the network is offline, fails or is slow. The cache name is stamped by
 // studio/stamp_sw.js from the files below, so it changes whenever they (or this logic) change.
-const CACHE = "hl-operator-e0c947d77f40", FILES = ["operator.html", "operator.js", "engine.js"], NET_LIMIT_MS = 2000;
+const CACHE = "hl-operator-8624a9eb1ced", FILES = ["operator.html", "operator.js", "engine.js"], NET_LIMIT_MS = 2000;
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

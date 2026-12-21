@@ -1,0 +1,24 @@
+Plant A – Analyzer scale-factor clarification
+Date: 30 November 2026
+
+Issue observed:
+Raw integration of the Fluke 435-II export over the full window gives 14 498 kWh.
+Panel kWh meter difference for the same window is 9 463 kWh.
+Ratio is constant at approximately 1.53 across individual heats.
+
+Root cause:
+During setup the electrician entered a current scale factor of 1.5 on the Fluke.
+This was done to bring the displayed amperes into approximate agreement with the panel ammeter (feeder CTs are 1500/5 A). The flexible Rogowski coils themselves were set to the 1000 A range.
+
+Effect:
+Every current, power and energy reading stored in the CSV is multiplied by 1.5 relative to true feeder values.
+
+Required correction for all calculations:
+  Corrected = Raw_Fluke_value × (1/1.5) = Raw_Fluke_value × 0.6667
+
+After correction:
+- Window total becomes ~9 665 kWh (panel 9 463 kWh) → difference < 2.2 %
+- Per-heat ratios fall into the 2–6 % band
+- Specific energy returns to the 650–680 kWh/t range consistent with plant records and the additional heat-log period
+
+The original CSV file is left unchanged. The scale factor is applied only in post-processing.

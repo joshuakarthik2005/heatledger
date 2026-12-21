@@ -275,6 +275,7 @@
       (h.ef != null ? ',"ef":' + JSON.stringify(Number(h.ef)) + ',"ef_label":' + JSON.stringify(String(h.ef_label)) : "") +
       (h.unc ? ',"unc":' + JSON.stringify({ meter_pct: Number(h.unc.meter_pct), ct_pct: Number(h.unc.ct_pct), boundary_min: Number(h.unc.boundary_min), weight_kg: Number(h.unc.weight_kg) }) : "") +
       (h.date ? ',"date":' + JSON.stringify(String(h.date)) : "") + (h.grade ? ',"grade":' + JSON.stringify(String(h.grade)) : "") +
+      (h.scale ? ',"scale":' + JSON.stringify(String(h.scale)) : "") + // a meter series multiplied by a factor says so inside the hashed payload
       ',"prev":"' + prev + '"}';
   }
   function buildChain(heats) { // heats: [{id,start,end,tonnes,kw:[...1-dp readings]}]
@@ -294,7 +295,7 @@
     const out = chain.slice(0, from); let prev = from ? chain[from - 1].hash : ZERO;
     for (let n = from; n < chain.length; n++) {
       const d = JSON.parse(chain[n].payload); d.prev = prev; if (n === from) edit(d);
-      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status, ef: d.ef, ef_label: d.ef_label, unc: d.unc, date: d.date, grade: d.grade }, prev);
+      const pl = payload({ id: d.id, start: d.start, end: d.end, tonnes: d.tonnes, kw: d.kw, status: d.status, ef: d.ef, ef_label: d.ef_label, unc: d.unc, date: d.date, grade: d.grade, scale: d.scale }, prev);
       prev = sha256(pl); out.push({ payload: pl, hash: prev });
     }
     return out;
@@ -326,8 +327,19 @@
   function exportChain(chain) { return JSON.stringify(chain.map(c => ({ payload: c.payload, hash: c.hash })), null, 2); }
   // ---- external anchoring (log written by tools/anchor.py) ----
   const ANCHOR_LOG_URL = "https://raw.githubusercontent.com/joshuakarthik2005/heatledger/main/anchors/anchors.log";
+  // ---- scale factor on a meter series: applied to a copy, after loading. The loaded data is never changed. ----
+  function parseScale(text) { // "1", "0.6667" or a ratio such as "1/1.5"; NaN unless a finite number above 0
+    const m = /^\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?\s*$/.exec(String(text)); if (!m) return NaN;
+    const v = m[2] === undefined ? +m[1] : +m[1] / +m[2]; return isFinite(v) && v > 0 ? v : NaN;
+  }
+  function scaleNote(f) { return f === 1 ? "" : "scale \u00d7" + +(+f).toFixed(4) + " applied per the plant's note, unverified"; }
+  function scaleSeries(ps, f) {
+    if (f === 1) return ps;
+    const sc = x => x * f;
+    return Object.assign({}, ps, { p: ps.p.map(sc), max: ps.max * f, scale: f, samples: ps.samples && ps.samples.map(s => s && Object.assign({}, s, { kw: s.kw * f, tot: s.tot == null ? s.tot : s.tot * f, ph: s.ph.map(x => x == null ? x : x * f), kva: s.kva == null ? s.kva : s.kva * f })) });
+  }
   function anchorRecord(x) { // x: {chain head, length, issuedAt, efLabel}; one receipt per heat, so both counts are equal
-    return { head_hash: x.head, chain_length: x.length, issued_at: x.issuedAt, heat_count: x.length, emission_factor_label: x.efLabel };
+    return Object.assign({ head_hash: x.head, chain_length: x.length, issued_at: x.issuedAt, heat_count: x.length, emission_factor_label: x.efLabel }, x.scaleNote ? { scale_note: x.scaleNote } : null);
   }
   function parseAnchorLog(text) {
     return String(text).split(/\r?\n/).map(l => /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\t([0-9a-f]{64})\t([1-9]\d*)\t(.*)$/.exec(l)).filter(Boolean)
@@ -366,7 +378,7 @@
       let kwh = null; if (d && Array.isArray(d.kw)) kwh = d.kw.reduce((a, b) => a + b, 0) / 60.0;
       heats.push({ n: n + 1, id: d && d.id != null ? String(d.id) : "?", start: d && d.start, end: d && d.end, tonnes: d && d.tonnes, kwh, status: d && d.status ? String(d.status) : null,
         ef: d && d.ef != null ? d.ef : null, efLabel: d && d.ef_label != null ? String(d.ef_label) : null, unc: d && d.unc && typeof d.unc === "object" ? d.unc : null,
-        date: d && d.date ? String(d.date) : null, grade: d && d.grade ? String(d.grade) : null,
+        date: d && d.date ? String(d.date) : null, grade: d && d.grade ? String(d.grade) : null, scale: d && d.scale ? String(d.scale) : null,
         ok: !reasons.length, reason: reasons.join("; "), hash: c.hash }); prev = String(c.hash).toLowerCase();
     });
     const lc = chain.map(c => ({ payload: c.payload, hash: String(c.hash).toLowerCase() }));
@@ -617,7 +629,7 @@
   }
   function seriesReceipts(p, heats, ef, meta) { // heats: [{id,start,end,s,e,tonnes}] -> {chain, rows}; meta {efLabel, unc} is hashed into every payload
     const hs = heats.map(h => Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes, status: h.status, date: h.date, grade: h.grade, kw: Array.from(p.slice(h.s, h.e), v => +v.toFixed(1)) },
-      meta ? { ef, ef_label: meta.efLabel, unc: meta.unc } : null));
+      meta ? { ef, ef_label: meta.efLabel, unc: meta.unc, scale: meta.scaleNote } : null));
     const chain = buildChain(hs); let prev = ZERO;
     const rows = hs.map((h, n) => { const r = receiptFromReadings(h, prev, { ef }, null); prev = chain[n].hash; return Object.assign({ id: h.id, start: h.start, end: h.end, tonnes: h.tonnes }, r,
       meta ? { unc: uncertainty({ kwh: h.kw.reduce((a, b) => a + b, 0) / 60, tonnes: h.tonnes, startKw: h.kw[0], endKw: h.kw[h.kw.length - 1] }, meta.unc, ef) } : null); });
@@ -826,9 +838,10 @@
     const verdict = checks.reduce((v, c) => rank[c.status] > rank[v] ? c.status : v, "PASS");
     return { verdict, checks, heats, medianRatio, medianRatio0, medianRatioCommon, commonShift: ratios.length ? common : null, edgeCount: edges.length, panelTotal, window: windowTotals, phaseShare, inputs: { rated, capacity, vnom, dayOffset: +opts.dayOffset || 0 } };
   }
-  function checksReportText(R, date) {
+  function checksReportText(R, date, note) {
     const f = (x, d) => x == null ? "-" : x.toFixed(d), pad = (s, n) => String(s).padEnd(n);
     const out = ["HeatLedger data checks" + (date ? " - " + date : ""), "Overall verdict: " + R.verdict,
+      ...(note ? [note] : []), "These checks only flag inconsistencies; they do not show that the data is genuine.",
       "Inputs: rated " + R.inputs.rated + " kW, capacity " + R.inputs.capacity + " t, nominal voltage " + R.inputs.vnom + " V, heat-log day offset " + R.inputs.dayOffset, ""];
     R.checks.forEach(c => { out.push("[" + c.status + "] " + c.n + ". " + c.title); c.messages.forEach(m => out.push("    " + m)); });
     out.push("", "Per-heat reconciliation", pad("heat", 8) + pad("window", 14) + pad("series kWh", 12) + pad("panel kWh", 12) + pad("shift min", 11) + pad("jitter", 8) + pad("diff %", 9) + "result");
@@ -857,8 +870,8 @@
     const cell = v => { let s = v === true ? "UNVERIFIED" : v === false ? "" : String(v);
       if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // text from a user file must not run as a spreadsheet formula
       return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    return { csv: [FOOTPRINT_HEADER, FP_COLS.join(",")].concat(heats.map(h => FP_COLS.map(k => cell(h[k])).join(","))).join("\r\n") + "\r\n",
-      json: JSON.stringify({ header: FOOTPRINT_HEADER, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head, heats }, null, 2) };
+    return { csv: [FOOTPRINT_HEADER].concat(x.scaleNote ? ['"' + x.scaleNote + '"'] : [], FP_COLS.join(","), heats.map(h => FP_COLS.map(k => cell(h[k])).join(","))).join("\r\n") + "\r\n",
+      json: JSON.stringify({ header: FOOTPRINT_HEADER, scale_note: x.scaleNote || undefined, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head, heats }, null, 2) };
   }
 
   // what a heat log should record separately; printed in the pilot report
@@ -886,6 +899,7 @@
       '<div class="bar noprint"><button onclick="window.print()">Print / Save as PDF</button><button onclick="window.close()">Close</button> <span class="m">Generated in your browser; nothing was uploaded.</span>' + fps + (fps ? '<div class="m">' + esc(FOOTPRINT_HEADER) + "</div>" : "") + "</div>" +
       "<h1>HeatLedger pilot report</h1><div class=m>Date: " + esc(d.date) + "</div>" +
       '<div class="m"><b>Data source:</b> ' + esc(d.source) + "</div>" +
+      (d.notes || []).concat(d.scaleNote ? ["Meter series: " + d.scaleNote + "."] : []).map(n => '<div class="w">' + esc(n) + "</div>").join("") +
       "<h2>Summary</h2><div class=g>" + tile(S.all.n, "heats") + tile(S.all.tonnes.toFixed(2) + " t", "metal") + tile(f0(S.all.kwh) + " kWh", "energy") +
       tile(f0(S.all.kwh_t) + " kWh/t", "weighted average (range " + f0(S.min) + "–" + f0(S.max) + ")") + tile(f0(S.all.kwh_t * ef) + " kgCO₂e/t", "at " + esc(ef) + " tCO₂/MWh") + "</div>" +
       '<div class="m" style="margin-top:6px">Emission factor: ' + esc(ef) + " tCO₂/MWh. Source: " + esc(d.efSource) + ". Energy is as recorded in the data source; no meter was audited.</div>" +
@@ -894,18 +908,18 @@
         (d.hasRemarks ? "<td>" + esc(r.remarks) + (r.flagged ? " ⚑" : "") + "</td>" : "") + '<td class="h">' + esc(r.hash) + "</td></tr>").join("") + "</table>";
     if (U) h += '<div class="m" style="margin-top:6px">± values combine, in quadrature: meter accuracy class ' + esc(U.meter_pct) + "%, CT or probe accuracy " + esc(U.ct_pct) + "%, logging and boundary error " + esc(U.boundary_min) + " min, charge-weight error " + esc(U.weight_kg) +
       " kg (kWh/t and kgCO₂e/t only). These are user-entered values. They do not cover systematic errors such as a wrong CT ratio, or uncertainty in the emission factor.</div>";
-    if (d.seriesRows && d.seriesRows.length) h += "<h2>Meter-series receipts</h2><table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Hash (first 12)</th></tr>" +
+    if (d.seriesRows && d.seriesRows.length) h += "<h2>Meter-series receipts" + (d.scaleNote ? " (" + esc(d.scaleNote) + ")" : "") + "</h2><table><tr><th>Heat</th><th>Window</th><th>t</th><th>kWh</th><th>kWh/t</th><th>kgCO₂e/t</th><th>Hash (first 12)</th></tr>" +
       d.seriesRows.map(r => { const u = r.unc || {}; return "<tr><td>" + esc(r.id) + "</td><td>" + clock(r.start) + "–" + clock(r.end) + "</td><td>" + esc(r.tonnes) + "</td><td>" + pm(r.kwh, u.kwh) + "</td><td>" + pm(r.kwh_per_t, u.kwh_per_t) + "</td><td>" + pm(r.kgco2e_per_t, u.kgco2e_per_t) + '</td><td class="h">' + esc(r.hash) + "</td></tr>"; }).join("") + "</table>";
     if (S.flagged.n) h += '<h2>Flagged heats (remarks contain "hold" or "long") — observational</h2><div class=g>' + tile(S.flagged.n + " heats", "flagged") + tile(f0(S.flagged.kwh_t) + " kWh/t", "flagged average") +
       (S.rest.n ? tile(f0(S.rest.kwh_t) + " kWh/t", "other " + S.rest.n + " heats") + tile((S.diff >= 0 ? "+" : "") + f0(S.diff) + " kWh/t", "flagged minus rest") : "") +
       '</div><div class="m">Observational only: groups of heats compared as they happened, not a controlled test. Flagged heats may differ in grade, size or start-up condition.</div>';
     if (d.calibration) { const c = d.calibration, fin = v => v != null && isFinite(v);
-      h += "<h2>Calibration from the meter series</h2>" + (c.n < 20 ? '<div class="w">Only ' + c.n + " heat(s) used; 20 or more are needed for reliable estimates.</div>" : "") + "<div class=g>" +
+      h += "<h2>Calibration from the meter series" + (d.scaleNote ? " (" + esc(d.scaleNote) + ")" : "") + "</h2>" + (c.n < 20 ? '<div class="w">Only ' + c.n + " heat(s) used; 20 or more are needed for reliable estimates.</div>" : "") + "<div class=g>" +
         tile(fin(c.hold_kw_est) ? f1(c.hold_kw_est) + " kW" : "n/a", "estimated holding power (" + c.nHold + " heats with a hold phase)") + tile(fin(c.fixed_est) ? f1(c.fixed_est) + " kWh" : "n/a", "fixed energy per heat") +
         tile(fin(c.kwh_per_t_melt_est) ? f1(c.kwh_per_t_melt_est) + " kWh/t" : "n/a", "melt energy") + tile(c.n, "heats used") + "</div>" +
         '<div class="m">Series: ' + esc(d.seriesInfo || "") + "</div>"; }
     if (d.comparison) { const C = d.comparison;
-      h += "<h2>Meter series vs heat log (kWh per heat)</h2><div class=g>" + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div><table><tr><th>Heat</th><th>Meter kWh</th><th>Log kWh</th><th>Difference</th></tr>" +
+      h += "<h2>Meter series vs heat log (kWh per heat)" + (d.scaleNote ? " (" + esc(d.scaleNote) + ")" : "") + "</h2><div class=g>" + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div><table><tr><th>Heat</th><th>Meter kWh</th><th>Log kWh</th><th>Difference</th></tr>" +
         C.pairs.map(p => "<tr><td>" + esc(p.id) + "</td><td>" + f1(p.meter) + "</td><td>" + f1(p.log) + "</td><td>" + (p.pct >= 0 ? "+" : "") + p.pct.toFixed(1) + "%</td></tr>").join("") + "</table>"; }
     h += "<h2>Anchor</h2><div class=m>Head hash of the receipt chain built from the heat log (post this outside the plant to fix the record in time):</div><div class=h>" + esc(d.anchor) + "</div>";
     if (d.seriesUnverified) h += '<div class="w">The meter-series receipts are marked UNVERIFIED: data checks failed and the user chose to proceed.</div>';
@@ -922,6 +936,6 @@
   return { BASE, pyround, pyFloat, multMinute, avgm, meltMin, makeRng, makeDay, baselinePlan, planDP, evaluate, study, summarize,
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, ANCHOR_LOG_URL, anchorRecord, parseAnchorLog, findAnchor, lookupAnchor, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
-    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml,
+    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml, parseScale, scaleNote, scaleSeries,
     hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500, REAL500, realDay, realDays, realRun, realStudy, LOG_FIELDS };
 });

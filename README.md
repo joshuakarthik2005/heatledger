@@ -346,6 +346,10 @@ Date and grade, when present, are inside each receipt's hashed payload, and the 
 - In `hardware_kit/docs/wiring_overview.png` the caption text runs over the ESP32 box (not changed).
 - `--minutes N` counts completed rows, so the run takes N to N+1 minutes.
 
+## Plant A data
+
+`data/plant-a/` holds data from one induction foundry whose identity is withheld: two heat logs (**PLANT-REPORTED, anonymised, unaudited**, 29 + 99 heats) and a 46.9-hour analyzer series (**MEASURED (plant meter, unaudited)**). The files are unchanged, with checksums. The plant states that analyzer values must be divided by 1.5; this is unverified, and the Studio applies it to a copy and says so wherever scaled values appear. See `data/plant-a/README.md` for consent, time anomalies and limits, and `docs/plant-a-pilot-report.html` for a one-page summary computed from the files. In the Studio: Your data, "Load Plant A data". The nine data checks only flag inconsistencies; they do not prove the data is genuine.
+
 ## Field evidence (foundry-reported, anonymised, unaudited)
 
 One plant, 14 heats. A 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t; its shift log of 14 consecutive heats averages 663 kWh/t (range 610-782). Notes from five buyer and compliance conversations all wanted heat- or batch-level energy and carbon data; four named a modest premium in mixed units. The raw notes are withheld to protect the foundry's anonymity, and the log does not validate the simulator.

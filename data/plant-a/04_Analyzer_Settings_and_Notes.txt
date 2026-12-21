@@ -1,0 +1,30 @@
+Plant A – Analyzer configuration notes
+Instrument: Fluke 435-II Power Quality Analyzer
+Logging interval: 1 minute
+Wiring: 3-phase 4-wire
+Probes: 1000 A flexible Rogowski coils (i430-Flex)
+
+Configuration as left after fitting (27 Nov 2026 06:15):
+- Current probe type selected: Rogowski / Flexi
+- Nominal range set on instrument: 1000 A
+- Scale factor / CT ratio entry: 1.5 (entered by electrician during setup)
+
+Reason for the 1.5 scale factor:
+The incoming feeder CTs on the main panel meter are 1500/5 A (ratio 300).
+The electrician applied a secondary scale adjustment of 1.5 when configuring the Fluke so that the displayed current would roughly track the panel ammeter under load. This was done because the flexible coils were clamped around the same phase conductors downstream of the panel CTs.
+
+Consequence:
+All current, power (kW) and energy (kWh) values recorded by the Fluke are high by a constant factor of 1.5 relative to the true feeder values and relative to the panel kWh meter.
+
+Correction to apply to the entire analyzer export:
+  True value = Fluke recorded value × (1 / 1.5) = Fluke recorded value × 0.6667
+
+After this uniform correction:
+- Analyzer total energy for the window aligns with the panel meter total (within normal meter + timing tolerance).
+- Per-heat energy ratios fall into the 2–6 % band previously observed between panel and corrected analyzer.
+- Peak power, phase currents and kWh/t figures become consistent with the plant’s stated operating range (600–700 kWh/t).
+
+Clock:
+Analyzer clock was set to IST and matched the phone clock at both fit and removal (photographs on file). No time-base adjustment is required.
+
+The raw CSV export is left unaltered. All calculations that use the analyzer series must apply the 0.6667 scale factor (or equivalently divide by 1.5) before comparison with panel readings or calculation of specific energy.

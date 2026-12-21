@@ -42,7 +42,7 @@
       var held = rs.filter(function (r) { return typeof r.hold === "number" && isFinite(r.hold); });
       return { n: i + 1, tonnes: t, actual: { kwh: k, tonnes: t, kwh_t: k / t, hold_h: held.length ? held.reduce(function (a, r) { return a + r.hold; }, 0) / 60 : null, late_min: null, heats: rs.length } };
     });
-    return { source: source, name: name || "Your data", hasPlan: false, days: days, receipts: rows.map(function (r) { return { id: String(r.id), tonnes: r.tonnes, kwh: r.kwh }; }) };
+    return { source: source, name: name || "Your data", hasPlan: false, days: days, receipts: rows.map(function (r) { return { id: String(r.id), tonnes: r.tonnes, kwh: r.kwh, anomaly: !!r.anomaly }; }) };
   }
 
   function niceTicks(lo, hi) {
@@ -54,26 +54,28 @@
 
   // spec: {id, title, unit, dp, label, zero, series: [{name, short, values, kind: "baseline"|"plan"|"actual"}]}
   function chartSvg(spec) {
-    var W = 300, H = 224, L = 42, R = 10, T = 58, B = 34, n = spec.series[0].values.length, all = [];
+    var W = 300, H = 224, L = 42, R = 10, extra = spec.note ? 14 : 0, T = 58 + extra, B = 34, n = spec.series[0].values.length, all = [];
     spec.series.forEach(function (s) { all = all.concat(s.values); });
     var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all), pad = (hi - lo) * 0.1 || 1;
     var ax = spec.zero ? niceTicks(0, hi * 1.08 || 1) : niceTicks(lo - pad, hi + pad);
     var X = function (i) { return L + (n === 1 ? 0.5 : i / (n - 1)) * (W - L - R); }, Y = function (v) { return T + (1 - (v - ax.lo) / (ax.hi - ax.lo)) * (H - T - B); };
+    H += extra;
     var tid = spec.id + "-t", did = spec.id + "-d", out = [];
     var desc = spec.title + ", " + n + " days. " + spec.series.map(function (s) {
       var mn = Math.min.apply(null, s.values), mx = Math.max.apply(null, s.values), me = s.values.reduce(function (a, b) { return a + b; }, 0) / n;
       return s.name + ": from " + fmt(mn, spec.dp) + " to " + fmt(mx, spec.dp) + ", mean " + fmt(me, spec.dp) + " " + spec.unit + ".";
-    }).join(" ") + " Source: " + spec.label + ".";
+    }).join(" ") + " Source: " + spec.label + "." + (spec.note ? " " + spec.note + "." : "");
     out.push('<svg role="img" aria-labelledby="' + tid + " " + did + '" viewBox="0 0 ' + W + " " + H + '" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,Roboto,sans-serif">');
     out.push('<title id="' + tid + '">' + esc(spec.title) + " (" + esc(spec.label) + ")</title><desc id=\"" + did + '">' + esc(desc) + "</desc>");
     out.push('<text x="' + L + '" y="15" font-size="12" font-weight="700" fill="' + COLORS.text + '">' + esc(spec.label) + "</text>");
+    if (spec.note) out.push('<text x="4" y="29" font-size="10" fill="' + COLORS.text + '">' + esc(spec.note) + "</text>");
     // legend: line style and marker shape differ, so the series are not told apart by colour alone
     var lx = L;
     spec.series.forEach(function (s) {
       var dash = s.kind === "baseline" ? ' stroke-dasharray="6 4"' : "", col = COLORS[s.kind];
-      out.push('<line x1="' + lx + '" y1="36" x2="' + (lx + 26) + '" y2="36" stroke="' + col + '" stroke-width="2.5"' + dash + "/>");
-      out.push(s.kind === "baseline" ? '<rect x="' + (lx + 8) + '" y="32" width="8" height="8" fill="' + col + '"/>' : '<circle cx="' + (lx + 13) + '" cy="36" r="4.5" fill="' + col + '"/>');
-      out.push('<text x="' + (lx + 32) + '" y="40" font-size="12" fill="' + COLORS.text + '">' + esc(s.short) + "</text>"); lx += 32 + s.short.length * 6.4 + 12;
+      out.push('<line x1="' + lx + '" y1="' + (36 + extra) + '" x2="' + (lx + 26) + '" y2="' + (36 + extra) + '" stroke="' + col + '" stroke-width="2.5"' + dash + "/>");
+      out.push(s.kind === "baseline" ? '<rect x="' + (lx + 8) + '" y="' + (32 + extra) + '" width="8" height="8" fill="' + col + '"/>' : '<circle cx="' + (lx + 13) + '" cy="' + (36 + extra) + '" r="4.5" fill="' + col + '"/>');
+      out.push('<text x="' + (lx + 32) + '" y="' + (40 + extra) + '" font-size="12" fill="' + COLORS.text + '">' + esc(s.short) + "</text>"); lx += 32 + s.short.length * 6.4 + 12;
     });
     ax.ticks.forEach(function (t) {
       out.push('<line x1="' + L + '" y1="' + Y(t).toFixed(1) + '" x2="' + (W - R) + '" y2="' + Y(t).toFixed(1) + '" stroke="' + COLORS.grid + '" stroke-width="1"/>');
@@ -104,7 +106,8 @@
   // opts: {n: receipts shown, default 10}
   function view(ds, opts) {
     opts = opts || {}; var N = opts.n === undefined || opts.n === "" || !isFinite(+opts.n) ? 10 : Math.max(1, Math.min(50, Math.floor(+opts.n))), label = labelFor(ds.source), nDays = ds.days.length;
-    var v = { source: ds.source, label: label, name: ds.name, nDays: nDays, enough: nDays >= MIN_DAYS, message: "", charts: [], saving: "", receiptsN: N, rows: [] };
+    var note = ds.scaleNote || "";
+    var v = { source: ds.source, label: label, scaleNote: note, name: ds.name, nDays: nDays, enough: nDays >= MIN_DAYS, message: "", charts: [], saving: "", receiptsN: N, rows: [] };
     if (!v.enough) v.message = "Needs at least " + MIN_DAYS + " days of data; this dataset has " + nDays + ".";
     else {
       ["kwh_t", "hold_h", "late_min"].forEach(function (key) {
@@ -115,22 +118,23 @@
         if (series[0].values.some(function (x) { return x === null || x === undefined || !isFinite(x); })) {
           chart.message = key === "late_min" ? "Not available for this data: it has no pour times, so lateness cannot be computed." : "Not available for this data: it has no holding-minutes column.";
         } else {
-          var spec = { id: "dash-" + key, title: d.title, unit: d.unit, dp: d.dp, zero: d.zero, label: label, series: series };
+          var spec = { id: "dash-" + key, title: d.title, unit: d.unit, dp: d.dp, zero: d.zero, label: label, series: series, note: note };
           chart.shown = true; chart.svg = chartSvg(spec); chart.table = numbersTable(spec);
           chart.caption = d.def + (ds.hasPlan ? " Baseline is the engine's simulated operator habit. Plan is the planner's model output on these same days, not a measured saving." : " This is a plain per-day figure from the data; there is no plan series because the data has no pour schedule.");
+          if (note) chart.caption += " " + note + ".";
         }
         v.charts.push(chart);
       });
       if (ds.hasPlan && typeof ds.engineSavePct === "number") v.saving = "Engine's own figure for these " + nDays + " days: the plan uses " + ds.engineSavePct.toFixed(1) + "% less kWh/t than the simulated operator habit (summarize().save_pct; " + label + " model output, not a measured saving).";
     }
-    var recs = ds.receipts.slice(-N); v.rows = recs.map(function (r) { return { id: r.id, tonnes: r.tonnes, kwh: r.kwh, kwh_t: r.kwh / r.tonnes, label: label }; });
+    var recs = ds.receipts.slice(-N); v.rows = recs.map(function (r) { return { id: r.id, tonnes: r.tonnes, kwh: r.kwh, kwh_t: r.kwh / r.tonnes, label: label, anomaly: !!r.anomaly }; });
     return v;
   }
 
   function receiptsHtml(v) {
     if (!v.rows.length) return '<p class="mut">No receipts in this dataset yet.</p>';
-    return '<table><caption class="sr">Last ' + v.rows.length + " receipts</caption><tr><th scope=\"col\">Heat ID</th><th scope=\"col\">Tonnes</th><th scope=\"col\">kWh</th><th scope=\"col\">kWh/t</th><th scope=\"col\">Source</th></tr>" +
-      v.rows.map(function (r) { return "<tr><td>" + esc(r.id) + "</td><td>" + r.tonnes.toFixed(2) + "</td><td>" + r.kwh.toFixed(1) + "</td><td>" + r.kwh_t.toFixed(1) + '</td><td class="srcl">' + esc(r.label) + "</td></tr>"; }).join("") + "</table>";
+    return (v.scaleNote ? '<p class="note">' + esc(v.scaleNote) + "</p>" : "") + '<table><caption class="sr">Last ' + v.rows.length + " receipts" + (v.scaleNote ? ", " + esc(v.scaleNote) : "") + "</caption><tr><th scope=\"col\">Heat ID</th><th scope=\"col\">Tonnes</th><th scope=\"col\">kWh</th><th scope=\"col\">kWh/t</th><th scope=\"col\">Source</th></tr>" +
+      v.rows.map(function (r) { return "<tr><td>" + esc(r.id) + (r.anomaly ? " (time anomaly)" : "") + "</td><td>" + r.tonnes.toFixed(2) + "</td><td>" + r.kwh.toFixed(1) + "</td><td>" + r.kwh_t.toFixed(1) + '</td><td class="srcl">' + esc(r.label) + "</td></tr>"; }).join("") + "</table>";
   }
 
   var api = { MIN_DAYS: MIN_DAYS, PROVENANCE: PROVENANCE, COLORS: COLORS, labelFor: labelFor, contrast: contrast, syntheticDataset: syntheticDataset, fromRows: fromRows, view: view, chartSvg: chartSvg, receiptsHtml: receiptsHtml, DEFS: DEFS };

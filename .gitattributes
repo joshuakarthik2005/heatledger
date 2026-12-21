@@ -1,3 +1,4 @@
 anchors/** -text
 hardware_kit/** -text
 studio/samples/* -text
+data/** -text

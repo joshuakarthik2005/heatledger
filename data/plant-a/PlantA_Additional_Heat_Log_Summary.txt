@@ -1,0 +1,23 @@
+Plant A – Additional Heat Log Summary
+Period: 29 November 2026 (post-analyzer) to 07 December 2026
+Furnace: 500 kg coreless induction, 550 kW, 415 V
+
+Source: Plant production log (panel kWh meter readings + charge weights)
+Continuous operation window as requested.
+
+Totals for the additional period:
+- Heats completed     : 99
+- Total charge        : 48.42 t
+- Total panel energy  : 32 467 kWh
+- Average specific    : 670.5 kWh/t
+- Typical range       : 610 – 720 kWh/t
+- Heats with hold     : 11 (marked in Remarks)
+
+Grades: SG 400/12, SG 500/7, CI FG 260 (same mix as previous window)
+Heat size: 465–515 kg
+Inter-heat gaps: mainly 8–18 min (slag, sample, charge)
+
+Full per-heat table supplied as CSV:
+Heat_Log_29Nov-06Dec2026.csv
+
+Panel meter continued from previous reading 194025 kWh.

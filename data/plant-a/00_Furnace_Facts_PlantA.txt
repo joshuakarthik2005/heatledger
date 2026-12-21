@@ -1,0 +1,15 @@
+Plant A – Furnace & plant facts (anonymised use only)
+
+Rated power          : 550 kW
+Supply voltage       : 415 V, 3-phase
+Furnace type         : Coreless induction, single furnace
+Capacity             : 500 kg
+Full-load feeder current : 780–810 A (typical operating PF 0.92–0.95)
+Heats per day        : 12–14 when running continuous shifts
+Charge weight range (this window) : 465–515 kg
+Grades in window     : SG 400/12, SG 500/7, CI FG 260
+Production pattern   : Continuous shifts including weekend when order book requires
+Tariff               : Not shared for this exercise
+
+Measurement window   : 27-11-2026 06:15 to 29-11-2026 05:40 IST
+Consent              : Written via WhatsApp 28 Nov 2026 – anonymised figures only, plant & personal names excluded from all published material.

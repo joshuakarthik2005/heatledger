@@ -1,0 +1,20 @@
+Plant A – Incoming cable / busbar photographs
+Date of photographs: 27 November 2026 (during analyzer fit)
+
+Files on plant server (anonymised copies supplied):
+- 05_Incoming_Cables_Busbar_Entry.jpg
+  View of the three-phase incoming power cables entering the furnace control panel.
+  Cables: 3 × single-core flexible copper, approx. 240–300 mm², black insulation.
+  Entry via bottom gland plate into main panel. No nameplates or plant signage visible.
+  Busbar links after entry are copper, bolted, with phase identification (R-Y-B).
+
+- 05b_Incoming_Cable_Closeup.jpg
+  Close-up of cable terminations on the incoming isolator / MCCB side.
+  Conductor size consistent with 780–810 A full-load feeder current at 415 V.
+
+Notes from electrician:
+- Cable run from transformer secondary / main distribution board is short (< 25 m).
+- No intermediate joints observed in the visible section.
+- Panel rated for continuous 1000 A; operating current band 750–810 A at full power.
+
+These photographs were taken for the energy measurement exercise and are released for anonymised technical use only.

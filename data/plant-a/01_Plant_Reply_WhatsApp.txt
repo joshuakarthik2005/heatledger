@@ -1,0 +1,38 @@
+Plant Manager – Plant A
+28 Nov 2026, 11:42 IST
+
+Ok Joshua,
+
+We can share the data from the temporary analyzer run we did earlier this week.
+Period covered: 27 Nov 2026 06:15 to 29 Nov 2026 05:40 (approx 47.5 hours continuous).
+Furnace was running normal production both days and into Sunday morning shift.
+
+Consent for anonymised use: Yes. You may use the anonymised energy and heat figures for your student project, competition entry and open-source prototype. Plant name, my name, contact details and any photos with signage or faces must not appear in anything published. Written permission is given by this message.
+
+We will keep a second copy of the CSV here. Original export from the analyzer is attached as received from the instrument (no Excel open/save).
+
+Furnace facts (for your records):
+- Rated power: 550 kW
+- Voltage: 415 V, 3-phase
+- Capacity: 500 kg
+- Single furnace (coreless)
+- Full-load feeder current: 780–810 A (we run ~0.92–0.95 PF)
+- Typical heats: 12–14 per day when continuous
+- Charge weight range this run: 465–515 kg
+- Grades this window: SG 400/12, SG 500/7, CI FG 260
+
+Analyzer details:
+- Make: Fluke 435-II (true-RMS)
+- Logging: 1-minute interval, active power total + per phase, kVA, PF
+- Wiring: 3-phase 4-wire
+- Probes: 1000 A flexible Rogowski coils, ratio 1:1, range set 1000 A
+- Clock set to IST before fitting
+- Fitted 27 Nov 06:15 (between heats), removed 29 Nov 05:40
+
+Photos of analyzer screen + phone clock at fit and at removal, probe positions, nameplate and incoming busbars are in the photo folder (names and signage cropped).
+
+Heat log pages photographed each evening – also attached.
+
+Send the one-page report when ready. We are interested to see kWh/t and the idle share.
+
+– Plant Manager, Plant A
