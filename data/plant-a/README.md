@@ -18,7 +18,7 @@ and says:
 
 > "Plant name, my name, contact details and any photos with signage or faces must not appear in anything published."
 
-The consent message is dated **28 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST). **That date does not fit the window it describes:** the message reports a run that ends on 29 Nov at 05:40. The project owner states the consent timing as 29 Nov 2026 06:15 IST. The two have not been reconciled.
+The consent message is dated **28 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST). **That date does not fit the window it describes:** the message reports a run that ends on 29 Nov at 05:40. The project owner states that consent was given on **29 Nov 2026 at 18:15 IST**, after the run ended, which fits what the message says. The message and facts files are unchanged and still show 28 Nov; no copy of the original showing the 29 Nov time is in this repository.
 
 ## Labels
 
