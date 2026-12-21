@@ -352,7 +352,7 @@ Date and grade, when present, are inside each receipt's hashed payload, and the 
 
 ## Field evidence (foundry-reported, anonymised, unaudited)
 
-One plant, 14 heats. A 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t; its shift log of 14 consecutive heats averages 663 kWh/t (range 610-782). Notes from five buyer and compliance conversations all wanted heat- or batch-level energy and carbon data; four named a modest premium in mixed units. The raw notes are withheld to protect the foundry's anonymity, and the log does not validate the simulator.
+A 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t. An earlier, separate shift log from the same foundry (October 2024) is never pooled with the 128 heats in `data/plant-a/`. Notes from five buyer and compliance conversations all wanted heat- or batch-level energy and carbon data; four named a modest premium in mixed units. The raw notes are withheld to protect the foundry's anonymity, and the log does not validate the simulator.
 
 ## Hardware (public list prices, excluding taxes, not quotes)
 

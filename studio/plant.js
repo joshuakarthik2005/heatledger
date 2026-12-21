@@ -58,12 +58,13 @@
     var idx = function (m) { return m - t0; }, kwhOf = function (i, j) { var x = 0; for (var k = i; k < j; k++) x += p[k]; return x / 60; };
     var rawKwh = sum(Array.from(s.raw.p)) / 60, panel = totals(a).kwh, full = a.filter(function (r) { return idx(r.tap) <= p.length && !r.anomaly; });
     var pct = full.map(function (r) { return 100 * (kwhOf(idx(r.start), idx(r.tap)) - r.kwh) / r.kwh; });
+    var ratio = pct.map(function (x) { return (1 + x / 100) / f; }); // analyzer as recorded over panel, per full heat
     var between = []; for (var i = idx(a[0].start); i < idx(a[a.length - 1].tap); i++) if (!a.some(function (r) { return i >= idx(r.start) && i < idx(r.tap); })) between.push(p[i]);
     var peak = 0, amps = 0; ps.samples.forEach(function (x) { if (!x) return; peak = Math.max(peak, x.kw); var v = x.v.filter(isFinite); if (v.length && isFinite(x.kva)) amps = Math.max(amps, x.kva * 1000 / (Math.sqrt(3) * mean(v))); });
     var checks = E.dataChecks(ps, parseHeat(E, texts.heat1), { rated: PLANT.rated, capacity: PLANT.capacity, vnom: PLANT.vnom, dayOffset: 0 });
     return { factor: f, note: E.scaleNote(f), rows: both,
       log1: totals(a), log2: totals(b), all: totals(both), time: timeStats(both), hold1: holdStats(a), hold2: holdStats(b),
-      series: { rows: p.length, rawKwh: rawKwh, correctedKwh: rawKwh * f, panelKwh: panel, diffPct: 100 * (rawKwh * f - panel) / panel, perHeat: { n: pct.length, mean: mean(pct), min: Math.min.apply(null, pct), max: Math.max.apply(null, pct) },
+      series: { rows: p.length, rawKwh: rawKwh, correctedKwh: rawKwh * f, panelKwh: panel, diffPct: 100 * (rawKwh * f - panel) / panel, perHeat: { n: pct.length, mean: mean(pct), min: Math.min.apply(null, pct), max: Math.max.apply(null, pct), meanAbs: mean(pct.map(Math.abs)), rawRatioMin: Math.min.apply(null, ratio), rawRatioMax: Math.max.apply(null, ratio) },
         peakKw: peak, derivedAmps: amps, betweenKw: mean(between), correctedKwhT: rawKwh * f / totals(a).tonnes, gaps: s.raw.gaps.length, kvaBelowKw: s.raw.samples.filter(function (x) { return x && x.kva < x.kw; }).length },
       checks: checks };
   }

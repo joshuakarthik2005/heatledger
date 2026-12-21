@@ -20,7 +20,11 @@ and says:
 
 The consent message is dated **29 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST), after the run it describes ended.
 
-**Note on the date.** The copies of the message and of the facts file first supplied to this project were dated 28 Nov 2026, which did not fit: a message of 28 Nov cannot report a run that ended on 29 Nov. On 21 Dec 2026 the project owner replaced both with copies dated 29 Nov, stating that these are what the plant sent. Each differs from the earlier copy by that one character. Neither version has been checked against the original message.
+**Note on the date.** The first copies of the message and of the facts file supplied to this project were dated 28 Nov 2026. The project owner states that this was the plant's mistake and that the plant then sent the copies here, dated 29 Nov. Each differs from the first copy by that one character. Neither was checked independently against the original message.
+
+**Second heat log.** The later log runs to 7 Dec, after that message. The project owner states that the plant has also given its OK for it; no written copy of that OK is in this repository.
+
+**An earlier, separate log.** In October 2024 the same foundry supplied a shorter shift log. It is not part of this data set and is never pooled with the 128 heats here.
 
 ## Labels
 
@@ -30,6 +34,14 @@ The consent message is dated **29 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, hea
 ## Scale note
 
 The plant states that its electrician entered a current scale factor of **1.5** on the Fluke on 27 Nov, so raw analyzer current, power and energy must be divided by 1.5 (about x0.6667). **This is plant-stated and unverified.** An earlier version of the analyzer notes, and the consent message, give a probe ratio of 1:1 and mention no scale factor; the file here is the later version that states it. **The raw file is untouched** (renamed only to add `_RAW`). The Studio applies the factor to a copy after loading and says so wherever scaled values appear.
+
+## Questions a reviewer may ask
+
+**Is the 1.5 factor justified, when the consent message says "1:1"?** The 1:1 in the message is the probe ratio. The 1.5 is a separate analyzer setting, stated by the plant later. What the files themselves show: on each of the 28 full heats the raw analyzer energy is **1.47 to 1.57 times** the panel meter's, and after x0.6667 the per-heat difference averages **+0.9%** (mean absolute **1.4%**). This shows a steady offset of about 1.5 between the two instruments. By itself it does not show which one is right or what caused it.
+
+**Why is the current so far below the plant's 780-810 A?** After the factor the peak is about **296 kW**, about **440 A** derived from kVA and voltage, which is **54%** of rated power. 780-810 A at 415 V and power factor 0.93 works out to about **520-540 kW**, close to the furnace's 550 kW rating, so the plant's figure reads as a full-power number. The window has no full-load period. Without the factor the raw peak would be about **659 A**, still short of 780 A, so there is a gap either way, though a smaller one.
+
+**How good is the log?** Seven heats have time-order anomalies: H-137, H-151, H-176, H-190 and H-202 start before the previous heat's tap, and H-115 and H-116 overlap each other across the two logs. The later log also has eight gaps of **5.3 to 12.9 hours** before early-morning heats, while the 27-29 Nov log runs through the night. The plant's summary calls the later period continuous operation; this difference is not explained.
 
 ## Time anomalies
 

@@ -87,6 +87,6 @@ Write-up (this document); architecture, data schema and wireframes (dashboard, o
 ## 10. Limits and open items
 - Results are synthetic; the operator baseline, grade rules, holding power, overhead and solar profile are assumptions.
 - Quality is covered for grade mixing and holding time only.
-- Field evidence (foundry-reported, anonymised, unaudited; one plant, 14 heats): a 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t, and its shift log of 14 consecutive heats averages 663 kWh/t (range 610-782). The raw notes are withheld to protect the foundry's anonymity. The log does not validate the simulator, whose heats average over 1 t.
+- Field evidence (foundry-reported, anonymised, unaudited; one plant): a 500 kg induction foundry reports 12-14 heats a day and 600-700 kWh/t; an earlier, separate shift log from the same foundry (October 2024) is never pooled with the later data set in data/plant-a. The raw notes are withheld to protect the foundry's anonymity. The log does not validate the simulator, whose heats average over 1 t.
 - Open items: a formal hardware quote (public list prices only so far), a longer foundry log with monthly production confirmed, and the HS codes of target castings for CBAM scope.
 - The receipt is data for a verifier, not a verified report.

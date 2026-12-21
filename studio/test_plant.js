@@ -24,6 +24,14 @@ ok(A.series.rows === 2846 && A.series.gaps === 0 && A.series.kvaBelowKw === 0, "
 ok(near(A.series.diffPct, 2.135, 0.01) && near(A.series.perHeat.mean, 0.91, 0.01) && near(A.series.peakKw, 296.07, 0.01) && near(A.series.betweenKw, 27.3, 0.05), "analyzer after the factor");
 ok(A.checks.checks.length === 9 && A.checks.checks.map(c => c.status).join() === "WARN,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS", "the nine checks: " + A.checks.checks.map(c => c.status).join());
 
+// ---- the README's answers to a reviewer match the files ----
+const ph = A.series.perHeat, readme = fs.readFileSync(path.join(dir, "README.md"), "utf8");
+ok(ph.n === 28 && ph.rawRatioMin.toFixed(2) === "1.47" && ph.rawRatioMax.toFixed(2) === "1.57" && ph.meanAbs.toFixed(1) === "1.4" && ph.mean.toFixed(1) === "0.9", "raw over panel " + ph.rawRatioMin.toFixed(3) + " to " + ph.rawRatioMax.toFixed(3) + ", mean absolute " + ph.meanAbs.toFixed(2) + "%");
+ok(["1.47 to 1.57 times", "**+0.9%**", "**1.4%**", "**296 kW**", "**440 A**", "**54%**", "**520-540 kW**", "**659 A**", "**5.3 to 12.9 hours**"].every(x => readme.indexOf(x) >= 0), "the README quotes these figures");
+ok(Math.round(A.series.derivedAmps / 10) * 10 === 440 && Math.round(A.series.derivedAmps / A.factor) === 659 && Math.round(100 * A.series.peakKw / P.PLANT.rated) === 54 && Math.round(Math.sqrt(3) * 415 * 780 * 0.93 / 1000) === 521 && Math.round(Math.sqrt(3) * 415 * 810 * 0.93 / 1000) === 541, "current and power arithmetic");
+const gaps = A.time.longGaps.map(g => g.min / 60); ok(gaps.length === 8 && Math.min(...gaps).toFixed(1) === "5.3" && Math.max(...gaps).toFixed(1) === "12.9", "eight long gaps, 5.3 to 12.9 h");
+ok(!/14 consecutive|663 kWh/.test(readme + fs.readFileSync(path.join(root, "README.md"), "utf8").split("## Field evidence")[1]), "the earlier log's figures are not quoted beside this data set");
+
 // ---- anomaly heats: out of duration and gap statistics, inside every energy total ----
 const flagged = A.rows.filter(r => r.anomaly).map(r => r.id);
 ok(JSON.stringify(flagged) === JSON.stringify(P.ANOMALY), "the seven heats are marked: " + flagged.join(" "));
