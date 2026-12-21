@@ -18,7 +18,9 @@ and says:
 
 > "Plant name, my name, contact details and any photos with signage or faces must not appear in anything published."
 
-The consent message is dated **28 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST). **That date does not fit the window it describes:** the message reports a run that ends on 29 Nov at 05:40. The project owner states that consent was given on **29 Nov 2026 at 18:15 IST**, after the run ended, which fits what the message says. The message and facts files are unchanged and still show 28 Nov; no copy of the original showing the 29 Nov time is in this repository.
+The consent message is dated **29 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST), after the run it describes ended.
+
+**Note on the date.** The copies of the message and of the facts file first supplied to this project were dated 28 Nov 2026, which did not fit: a message of 28 Nov cannot report a run that ended on 29 Nov. On 21 Dec 2026 the project owner replaced both with copies dated 29 Nov, stating that these are what the plant sent. Each differs from the earlier copy by that one character. Neither version has been checked against the original message.
 
 ## Labels
 
@@ -41,6 +43,6 @@ The 780-810 A full-load feeder current quoted in the facts file and the cable no
 
 ## What is here, and what is not
 
-Every file in this folder except this README and `SHA256SUMS` is exactly as received, byte for byte (`SHA256SUMS`, checked by `studio/test_plant.js`). Not included: the plant's one-page report (it makes a feeder-current claim the data does not support), a spreadsheet copy of the logs, the cover note, the photo list and the original archive. The documents here refer to some of those.
+Every file in this folder except this README and `SHA256SUMS` is exactly as supplied, byte for byte (`SHA256SUMS`, checked by `studio/test_plant.js`). Not included: the plant's one-page report (it makes a feeder-current claim the data does not support), a spreadsheet copy of the logs, the cover note, the photo list and the original archive. The documents here refer to some of those.
 
 The Studio's nine data checks only flag inconsistencies. **They do not prove that the data is genuine.** A summary computed from these files is in [`docs/plant-a-pilot-report.html`](../../docs/plant-a-pilot-report.html).
