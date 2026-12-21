@@ -94,7 +94,7 @@ def main():
             ok(all("MEASURED (bench, small load)" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and "PLANT-REPORTED" not in pg.inner_text("#dashCharts") and pg.locator("#dashTable td.srcl").first.inner_text() == "MEASURED (bench, small load)", "%d px: choosing measured changes every label and the table" % width)
             pg.select_option("#dashProv", "measured-plant")
             ok(all("MEASURED (plant meter, unaudited)" in pg.locator("#dashCharts .chartcard").nth(i).inner_text() for i in range(3)) and pg.evaluate("() => [...document.querySelectorAll('#dashCharts svg')].every(s => s.innerHTML.includes('>MEASURED (plant meter, unaudited)</text>') && !s.innerHTML.includes('bench'))") and all(pg.locator("#dashTable td.srcl").nth(i).inner_text() == "MEASURED (plant meter, unaudited)" for i in range(pg.locator("#dashTable td.srcl").count())), "%d px: plant-meter label on every heading, SVG and table row, never bench" % width)
-            ok(pg.locator("#dashProv option").count() == 5 and pg.inner_text("#dashProv").count("measured") == 2, "%d px: the dropdown has five options, two of them measured" % width)
+            ok(pg.locator("#dashProv option").count() == 7 and pg.inner_text("#dashProv").lower().count("measured (") == 2, "%d px: the dropdown has seven options, two of them MEASURED" % width)
             ok(noscroll(), "%d px: no horizontal scroll with own data" % width)
             ctx.close()
         br.close()

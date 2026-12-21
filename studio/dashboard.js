@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
   var MIN_DAYS = 5;
-  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)", "measured-plant": "MEASURED (plant meter, unaudited)" };
+  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)", "measured-plant": "MEASURED (plant meter, unaudited)", "plant-export": "plant-supplied analyzer export (unverified)", "plant-supplied-log": "plant-supplied, unaudited" };
   var COLORS = { baseline: "#f08a4b", plan: "#5fd3a6", actual: "#5fd3a6", text: "#f1efe8", muted: "#a9b8b0", card: "#1d2e27", grid: "#3a5247" };
 
   function labelFor(source) { return PROVENANCE[source] || "SOURCE NOT SET"; }
@@ -107,7 +107,7 @@
   function view(ds, opts) {
     opts = opts || {}; var N = opts.n === undefined || opts.n === "" || !isFinite(+opts.n) ? 10 : Math.max(1, Math.min(50, Math.floor(+opts.n))), label = labelFor(ds.source), nDays = ds.days.length;
     var note = ds.scaleNote || "";
-    var v = { source: ds.source, label: label, scaleNote: note, name: ds.name, nDays: nDays, enough: nDays >= MIN_DAYS, message: "", charts: [], saving: "", receiptsN: N, rows: [] };
+    var v = { source: ds.source, label: label, scaleNote: note, sourceLine: ds.sourceLine || "", name: ds.name, nDays: nDays, enough: nDays >= MIN_DAYS, message: "", charts: [], saving: "", receiptsN: N, rows: [] };
     if (!v.enough) v.message = "Needs at least " + MIN_DAYS + " days of data; this dataset has " + nDays + ".";
     else {
       ["kwh_t", "hold_h", "late_min"].forEach(function (key) {
@@ -133,7 +133,7 @@
 
   function receiptsHtml(v) {
     if (!v.rows.length) return '<p class="mut">No receipts in this dataset yet.</p>';
-    return (v.scaleNote ? '<p class="note">' + esc(v.scaleNote) + "</p>" : "") + '<table><caption class="sr">Last ' + v.rows.length + " receipts" + (v.scaleNote ? ", " + esc(v.scaleNote) : "") + "</caption><tr><th scope=\"col\">Heat ID</th><th scope=\"col\">Tonnes</th><th scope=\"col\">kWh</th><th scope=\"col\">kWh/t</th><th scope=\"col\">Source</th></tr>" +
+    return (v.sourceLine ? '<p class="note plantLine">' + esc(v.sourceLine) + "</p>" : "") + (v.scaleNote ? '<p class="note">' + esc(v.scaleNote) + "</p>" : "") + '<table><caption class="sr">Last ' + v.rows.length + " receipts" + (v.scaleNote ? ", " + esc(v.scaleNote) : "") + "</caption><tr><th scope=\"col\">Heat ID</th><th scope=\"col\">Tonnes</th><th scope=\"col\">kWh</th><th scope=\"col\">kWh/t</th><th scope=\"col\">Source</th></tr>" +
       v.rows.map(function (r) { return "<tr><td>" + esc(r.id) + (r.anomaly ? " (time anomaly)" : "") + "</td><td>" + r.tonnes.toFixed(2) + "</td><td>" + r.kwh.toFixed(1) + "</td><td>" + r.kwh_t.toFixed(1) + '</td><td class="srcl">' + esc(r.label) + "</td></tr>"; }).join("") + "</table>";
   }
 

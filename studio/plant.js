@@ -1,6 +1,6 @@
 /* Plant A: one foundry, identity withheld. Loading and summarising the files in data/plant-a/ (never changed).
-   Heat logs are PLANT-REPORTED (anonymised, unaudited). The analyzer series is MEASURED (plant meter, unaudited),
-   and the plant states that its values must be divided by 1.5 (unverified). Every number here is computed from the files. */
+   The heat logs are plant-supplied and unaudited; the analyzer file is a plant-supplied export, unverified. The plant
+   states that its values must be divided by 1.5 (unverified). Every number here is computed from the files. */
 (function (root) {
   "use strict";
   var BASE = "../data/plant-a/";
@@ -8,6 +8,9 @@
   // heats with time-order problems in the plant's log: left out of duration and gap statistics only, kept in every energy total
   var ANOMALY = ["115", "116", "137", "151", "176", "190", "202"].map(function (n) { return "H-2411-" + n; });
   var SCALE_TEXT = "1/1.5";
+  var SCALE_NOTE = "x0.6667 per the plant's note, unverified";
+  var SOURCE_LINE = "Plant-supplied and unverified. See data/plant-a/README.md for known limitations.";
+  var SOURCE = { log: "plant-supplied-log", series: "plant-export" }; // provenance keys in dashboard.js
   var HEAT_MAP = { heat: "Heat_No", weight: "Charge_Weight_kg", grade: "Grade", start: "Start_Time", tap: "Tap_Time", kwh: "Panel_kWh_Diff", meter_before: "Panel_kWh_Before", meter_after: "Panel_kWh_After", remarks: "Remarks", hold_min: "Wait_Hold_min" };
   var SERIES_MAP = { ts: "Timestamp", kw: "kW_Total", l1: "kW_L1", l2: "kW_L2", l3: "kW_L3", kva: "kVA_Total", pf: "PF_Total" };
   var PLANT = { rated: 550, capacity: 0.5, vnom: 415, firstDay: "2026-11-27" };
@@ -62,14 +65,14 @@
     var between = []; for (var i = idx(a[0].start); i < idx(a[a.length - 1].tap); i++) if (!a.some(function (r) { return i >= idx(r.start) && i < idx(r.tap); })) between.push(p[i]);
     var peak = 0, amps = 0; ps.samples.forEach(function (x) { if (!x) return; peak = Math.max(peak, x.kw); var v = x.v.filter(isFinite); if (v.length && isFinite(x.kva)) amps = Math.max(amps, x.kva * 1000 / (Math.sqrt(3) * mean(v))); });
     var checks = E.dataChecks(ps, parseHeat(E, texts.heat1), { rated: PLANT.rated, capacity: PLANT.capacity, vnom: PLANT.vnom, dayOffset: 0 });
-    return { factor: f, note: E.scaleNote(f), rows: both,
+    return { factor: f, note: SCALE_NOTE, rows: both,
       log1: totals(a), log2: totals(b), all: totals(both), time: timeStats(both), hold1: holdStats(a), hold2: holdStats(b),
       series: { rows: p.length, rawKwh: rawKwh, correctedKwh: rawKwh * f, panelKwh: panel, diffPct: 100 * (rawKwh * f - panel) / panel, perHeat: { n: pct.length, mean: mean(pct), min: Math.min.apply(null, pct), max: Math.max.apply(null, pct), meanAbs: mean(pct.map(Math.abs)), rawRatioMin: Math.min.apply(null, ratio), rawRatioMax: Math.max.apply(null, ratio) },
         peakKw: peak, derivedAmps: amps, betweenKw: mean(between), correctedKwhT: rawKwh * f / totals(a).tonnes, gaps: s.raw.gaps.length, kvaBelowKw: s.raw.samples.filter(function (x) { return x && x.kva < x.kw; }).length },
       checks: checks };
   }
 
-  var api = { BASE: BASE, FILES: FILES, ANOMALY: ANOMALY, SCALE_TEXT: SCALE_TEXT, HEAT_MAP: HEAT_MAP, SERIES_MAP: SERIES_MAP, PLANT: PLANT,
+  var api = { BASE: BASE, FILES: FILES, ANOMALY: ANOMALY, SCALE_TEXT: SCALE_TEXT, SCALE_NOTE: SCALE_NOTE, SOURCE_LINE: SOURCE_LINE, SOURCE: SOURCE, HEAT_MAP: HEAT_MAP, SERIES_MAP: SERIES_MAP, PLANT: PLANT,
     isAnomaly: isAnomaly, parseHeat: parseHeat, heatRows: heatRows, totals: totals, timeStats: timeStats, holdStats: holdStats, scaledSeries: scaledSeries, analyse: analyse };
   if (typeof module === "object" && module.exports) module.exports = api; else root.HLPlant = api;
 })(typeof self !== "undefined" ? self : this);

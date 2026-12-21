@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HeatLedger Studio</title>
 <link rel="stylesheet" href="style.css"></head><body>
-<header><h1>HeatLedger Studio</h1><p>Prototype · reference model with SYNTHETIC data · everything runs in your browser, nothing is uploaded · <a href="verify.html" id="vLink">Verify a receipt chain →</a> · <a href="operator.html">Operator view (phone) →</a></p></header>
+<header><h1>HeatLedger Studio</h1><p>Prototype · the reference model on tabs 1–3 uses SYNTHETIC data · everything runs in your browser, nothing is uploaded · <a href="verify.html" id="vLink">Verify a receipt chain →</a> · <a href="operator.html">Operator view (phone) →</a></p></header>
 <div class="banner">Numbers on the first three tabs come from a simulated foundry (assumptions in the Break-even tab). Only the “Your data” tab uses numbers you supply.</div>
 <nav id="tabs"><button data-t="t1" class="on">1 · Receipts</button><button data-t="t2">2 · Planner</button><button data-t="t3">3 · Break-even</button><button data-t="t4">4 · Your data</button><button data-t="t5">5 · Dashboard</button></nav>
 <main>
@@ -62,7 +62,7 @@
 </section>
 <section id="t4">
  <div class="card" id="plantCard"><h2>Plant A data</h2>
-  <p class="mut">One induction foundry, identity withheld at the plant's request. Heat logs are PLANT-REPORTED (anonymised, unaudited); the analyzer series is MEASURED (plant meter, unaudited). The files are in <a href="../data/plant-a/README.md">data/plant-a</a> and are not changed by loading them.</p>
+  <p class="mut">One induction foundry, identity withheld at the plant's request. The heat logs are plant-supplied and unaudited; the analyzer series is a plant-supplied analyzer export (unverified). The files are in <a href="../data/plant-a/README.md">data/plant-a</a> and are not changed by loading them.</p>
   <p><button class="act" id="loadPlant">Load Plant A data</button></p><div id="plantOut" role="status"></div></div>
  <div class="seg" id="modes"><button class="on" data-m="mLog">Heat log CSV</button><button data-m="mSer">1-minute meter series CSV</button></div>
  <div class="card" id="setCard"><h2>Receipt settings</h2><p class="mut">Used by both modes. The factor, its label and the four uncertainty inputs are written inside each receipt's hashed payload, so changing any of them changes the hash.</p>
@@ -82,7 +82,7 @@
  <div id="mapBox"></div>
  <div class="row" style="align-items:end"><div><label>Base tariff ₹/kWh</label><input id="tar" type="number" step="0.1" value="7"></div>
  <div><button class="act" id="calc">Compute receipts</button> <button class="act alt" id="sample">Load synthetic sample</button></div></div></div>
- <div class="card" id="outCard" style="display:none"><h2>Results</h2><div id="lWarn"></div><div class="row" id="sumTiles"></div><div class="tw" id="tbl"></div><div id="flagBox"></div><div id="anchorP2"></div>
+ <div class="card" id="outCard" style="display:none"><h2>Results</h2><p class="note plantLine logLine" hidden></p><div id="lWarn"></div><div class="row" id="sumTiles"></div><div class="tw" id="tbl"></div><div id="flagBox"></div><div id="anchorP2"></div>
   <p style="margin-top:10px"><button class="act" id="dl">Download receipts CSV</button></p><p class="note" id="yNote"></p></div>
  </div>
  <div id="mSer" style="display:none">
@@ -97,13 +97,13 @@
  <p style="margin-top:10px"><button class="act" id="detect">Detect heats</button> <button class="act alt" id="sSample">Load synthetic sample series (generated, not real)</button> <button class="act alt" id="sGateway">Load gateway sample (simulated meter)</button></p>
  <p class="note">The gateway sample is <b>simulated meter, not real data</b>: 20 minutes of output from the bench gateway reading a simulated Modbus meter.</p>
  <div id="sWarn"></div><div id="sMapBox"></div></div>
- <div class="card" id="chkCard" style="display:none"><h2>Data checks</h2><div class="warn scaleNote" hidden></div><p class="mut" id="chkNote"></p><div id="chkBody" style="display:none"><div class="verdict" id="chkVerdict"></div><div id="chkList"></div><div class="tw" id="chkTbl"></div>
+ <div class="card" id="chkCard" style="display:none"><h2>Data checks</h2><p class="note plantLine seriesLine" hidden></p><div class="warn scaleNote" hidden></div><p class="mut" id="chkNote"></p><div id="chkBody" style="display:none"><div class="verdict" id="chkVerdict"></div><div id="chkList"></div><div class="tw" id="chkTbl"></div>
   <p id="ackRow" style="display:none"><label><input type="checkbox" id="ack" style="width:auto"> I understand, proceed (receipts will be marked UNVERIFIED)</label></p>
   <p><button class="act alt" id="chkDl">Download checks report</button></p></div></div>
- <div class="card" id="detCard" style="display:none"><h2>Detected heats</h2><div class="warn scaleNote" hidden></div><p class="mut">Enter tonnes per heat, or match to the heat log from the other mode. Leave tonnes blank to exclude a detection (for example a false positive).</p>
-  <div class="row" style="align-items:end"><div><label>Heat-log day offset (days after the series' first day)</label><input id="dayOff" type="number" value="0" step="1"></div><div><button class="act alt" id="matchBtn">Match to heat log by time</button> <button class="act" id="issue">Issue receipts</button></div></div>
+ <div class="card" id="detCard" style="display:none"><h2>Detected heats</h2><div class="warn scaleNote" hidden></div><p class="mut">Enter tonnes per heat, or pair with the heat log from the other mode. Leave tonnes blank to exclude a detection (for example a false positive).</p>
+  <div class="row" style="align-items:end"><div><label>Heat-log day offset (days after the series' first day)</label><input id="dayOff" type="number" value="0" step="1"></div><div><button class="act alt" id="matchBtn">Pair with heat log by time</button> <button class="act" id="issue">Issue receipts</button></div></div>
   <p class="mut" id="matchNote"></p><div class="tw" id="detTbl"></div></div>
- <div class="card" id="recCard" style="display:none"><h2>Receipts (hash-chained)</h2><div class="warn scaleNote" hidden></div><div class="tw" id="sRec"></div>
+ <div class="card" id="recCard" style="display:none"><h2>Receipts (hash-chained)</h2><p class="note plantLine seriesLine" hidden></p><div class="warn scaleNote" hidden></div><div class="tw" id="sRec"></div>
   <p><button class="act" id="expChain2">Export chain JSON</button> <button class="act" id="copyAnchor2">Copy anchor</button> <a href="verify.html">Open the verifier →</a></p><p class="note" id="expNote2"></p><div id="anchorP3"></div>
   <div class="warn scaleNote" hidden></div><div id="cmpBox"></div><h2 style="margin-top:14px">Calibration</h2><div class="warn scaleNote" hidden></div><div id="calBox"></div></div>
  </div>
@@ -119,7 +119,7 @@
  <div class="card"><h2>Dashboard: per day, baseline vs plan</h2>
   <div class="row" style="align-items:end">
    <div><label for="dashSrc">Data</label><select id="dashSrc"><option value="demo">Synthetic multi-day demo (10 days, seed 3)</option><option value="heat">Heat log (Your data tab)</option><option value="series">Meter series (Your data tab)</option></select></div>
-   <div><label for="dashProv">This data is</label><select id="dashProv"><option value="unset">not set (choose one)</option><option value="synthetic">synthetic</option><option value="plant-reported">plant-reported (anonymised, unaudited)</option><option value="measured">measured (bench, small load)</option><option value="measured-plant">measured (plant meter, unaudited)</option></select></div>
+   <div><label for="dashProv">This data is</label><select id="dashProv"><option value="unset">not set (choose one)</option><option value="synthetic">synthetic</option><option value="plant-reported">plant-reported (anonymised, unaudited)</option><option value="measured">measured (bench, small load)</option><option value="measured-plant">MEASURED (plant meter, unaudited)</option><option value="plant-export">plant-supplied analyzer export (unverified)</option><option value="plant-supplied-log">plant-supplied, unaudited</option></select></div>
    <div><label for="dashN">Last N receipts</label><input id="dashN" type="number" min="1" max="50" value="10"></div></div>
   <p class="note" id="dashInfo"></p></div>
  <div id="dashMsg"></div>

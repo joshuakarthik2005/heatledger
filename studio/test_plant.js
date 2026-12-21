@@ -14,8 +14,11 @@ Object.values(P.FILES).forEach(f => ok(sums.some(x => x[1] === f), f + " is comm
 ok(!fs.readdirSync(dir).some(f => /OnePage_Report|Combined|Cover_Note|Photo_List|\.zip$|\.xlsx$|\.jpe?g$|\.png$/i.test(f)), "none of the excluded files is present");
 
 const texts = {}; for (const k in P.FILES) texts[k] = fs.readFileSync(path.join(dir, P.FILES[k]), "utf8");
-const A = P.analyse(E, texts), note = "scale ×0.6667 applied per the plant's note, unverified";
-ok(A.note === note, "the note's wording");
+const A = P.analyse(E, texts), note = "x0.6667 per the plant's note, unverified", line = "Plant-supplied and unverified. See data/plant-a/README.md for known limitations.";
+// claims that must never be made about Plant A: "verified", "audited" (other than as a denial), "validated", "measured"
+const CLAIM = s => /(?<!un|independently )(?<!\bun)verified|(?<!un)(?<!certified or )audited(?<!no meter was audited)|validated|\bmeasured\b/i.test(s.replace(/no meter was audited|Nothing here is audited, certified or independently verified/gi, ""));
+ok(A.note === note && P.SCALE_NOTE === note && P.SOURCE_LINE === line, "the note's and the line's wording");
+ok(!CLAIM("plant-supplied, unaudited; unverified") && CLAIM("plant" + "-verified") && CLAIM("MEASURED (x)") && CLAIM("validated"), "the claim check itself");
 
 // ---- figures computed from the files ----
 ok(A.log1.heats === 29 && A.log1.kwh === 9463 && near(A.log1.tonnes, 14.369, 1e-6) && near(A.log1.kwh_t, 658.57, 0.01), "27-29 Nov log totals");
@@ -24,13 +27,34 @@ ok(A.series.rows === 2846 && A.series.gaps === 0 && A.series.kvaBelowKw === 0, "
 ok(near(A.series.diffPct, 2.135, 0.01) && near(A.series.perHeat.mean, 0.91, 0.01) && near(A.series.peakKw, 296.07, 0.01) && near(A.series.betweenKw, 27.3, 0.05), "analyzer after the factor");
 ok(A.checks.checks.length === 9 && A.checks.checks.map(c => c.status).join() === "WARN,PASS,PASS,PASS,PASS,PASS,PASS,PASS,PASS", "the nine checks: " + A.checks.checks.map(c => c.status).join());
 
-// ---- the README's answers to a reviewer match the files ----
-const ph = A.series.perHeat, readme = fs.readFileSync(path.join(dir, "README.md"), "utf8");
-ok(ph.n === 28 && ph.rawRatioMin.toFixed(2) === "1.47" && ph.rawRatioMax.toFixed(2) === "1.57" && ph.meanAbs.toFixed(1) === "1.4" && ph.mean.toFixed(1) === "0.9", "raw over panel " + ph.rawRatioMin.toFixed(3) + " to " + ph.rawRatioMax.toFixed(3) + ", mean absolute " + ph.meanAbs.toFixed(2) + "%");
-ok(["1.47 to 1.57 times", "**+0.9%**", "**1.4%**", "**296 kW**", "**440 A**", "**54%**", "**520-540 kW**", "**659 A**", "**5.3 to 12.9 hours**"].every(x => readme.indexOf(x) >= 0), "the README quotes these figures");
-ok(Math.round(A.series.derivedAmps / 10) * 10 === 440 && Math.round(A.series.derivedAmps / A.factor) === 659 && Math.round(100 * A.series.peakKw / P.PLANT.rated) === 54 && Math.round(Math.sqrt(3) * 415 * 780 * 0.93 / 1000) === 521 && Math.round(Math.sqrt(3) * 415 * 810 * 0.93 / 1000) === 541, "current and power arithmetic");
-const gaps = A.time.longGaps.map(g => g.min / 60); ok(gaps.length === 8 && Math.min(...gaps).toFixed(1) === "5.3" && Math.max(...gaps).toFixed(1) === "12.9", "eight long gaps, 5.3 to 12.9 h");
-ok(!/14 consecutive|663 kWh/.test(readme + fs.readFileSync(path.join(root, "README.md"), "utf8").split("## Field evidence")[1]), "the earlier log's figures are not quoted beside this data set");
+// ---- the README: figures match the files, and no claim of agreement or verification ----
+const readme = fs.readFileSync(path.join(dir, "README.md"), "utf8"), rootReadme = fs.readFileSync(path.join(root, "README.md"), "utf8");
+const sc = P.scaledSeries(E, texts.series).scaled, one = P.heatRows(E, texts.heat1, "a");
+const win = one.map(r => { let x = 0; for (let i = r.start - sc.t0; i < r.tap - sc.t0; i++) x += sc.p[i]; return { k: x / 60, panel: r.kwh }; }), tot = f => win.reduce((a, x) => a + f(x), 0), fullW = win.slice(0, -1);
+const pct = fullW.map(x => 100 * (x.k / x.panel - 1));
+ok(Math.abs(tot(x => x.k) - 9463) < 1 && tot(x => x.panel) === 9463, "analyzer inside the 29 windows: " + tot(x => x.k).toFixed(1));
+ok(Math.round(fullW.reduce((a, x) => a + x.k - x.panel, 0)) === 86 && Math.round(Math.min(...pct)) === -2 && Math.round(Math.max(...pct)) === 5 && Math.round(win[28].k) === 127 && win[28].panel === 213 && Math.round(A.series.correctedKwh) === 9665, "+86 kWh, -2% to +5%, H-115 127 against 213, 9,665 in total");
+ok(one[28].tap - sc.t0 <= sc.p.length, "the analyzer file covers H-115's logged window");
+const agreement = "## Agreement between the two datasets\n\nAfter the plant-stated x0.6667 factor, the analyzer energy inside the 29 logged heat windows is 9,463 kWh, equal to the panel total of 9,463 kWh to within 1 kWh. The 28 full heats differ individually by -2% to +5% and sum to +86 kWh. Heat H-2411-115 reads 127 kWh on the analyzer and 213 kWh on the panel over its logged window (04:55-05:35), which the analyzer fully covers (the analyzer file runs to 05:40). The plant's log remark attributes the short heat to a power cut for analyzer removal at 05:40. The logged tap time is 05:35 and the analyzer file runs to 05:40. The analyzer reads 127 kWh and the panel 213 kWh for the logged window. The analyzer total including the minutes between heats is 9,665 kWh. The agreement is closer than independent instruments would normally give, so the two datasets are not treated as independent corroboration of each other.\n";
+ok(readme.replace(/\r\n/g, "\n").indexOf(agreement) > 0, "the agreement section, word for word");
+ok(!/\+0\.9%|\+2\.1%|mean absolute|1\.4%|ammeter|photo/i.test(readme) && !CLAIM(readme) && /No images are published/.test(readme), "no agreement figures, no ammeter, no photos, no claim of verification");
+ok(["plant-supplied, unaudited", "plant-supplied analyzer export (unverified)", "Nothing here is audited, certified or independently verified.", "eight overnight gaps of 5-13 hours", "420-440 A", "296 kW", "240 kW", "54%", "The other 99 rest on the plant's log alone."].every(x => readme.indexOf(x) >= 0), "the README's limitations");
+const gaps = A.time.longGaps.map(g => g.min / 60); ok(gaps.length === 8 && Math.min(...gaps) > 5 && Math.max(...gaps) < 13, "eight long gaps of 5 to 13 h");
+ok(!/14 consecutive|663 kWh/.test(readme + rootReadme.split("## Field evidence")[1]), "the earlier log's figures are not quoted beside this data set");
+const section = rootReadme.split("## Plant A data")[1].split("## Field evidence")[0];
+ok(!CLAIM(section) && /plant-supplied, unaudited/.test(section) && !/corroborat|consistency check|agrees/i.test(section), "the main README's Plant A section");
+
+// ---- provenance for Plant A: never a MEASURED label; the line on each view ----
+ok(D.labelFor(P.SOURCE.series) === "plant-supplied analyzer export (unverified)" && D.labelFor(P.SOURCE.log) === "plant-supplied, unaudited" && D.labelFor("measured-plant") === "MEASURED (plant meter, unaudited)", "labels; the MEASURED (plant meter) option is kept for future data");
+["log", "series"].forEach(k => { const d = D.fromRows(A.rows, P.SOURCE[k], "x"); d.sourceLine = P.SOURCE_LINE; if (k === "series") d.scaleNote = P.SCALE_NOTE;
+  const v = D.view(d), all = JSON.stringify(v) + D.receiptsHtml(v);
+  ok(!CLAIM(all) && D.receiptsHtml(v).indexOf(line) >= 0 && v.charts.every(c => c.label === v.label), "dashboard " + k + ": the line under the table, no claim"); });
+const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8"), html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+ok(P.SOURCE.series !== "measured-plant" && /SOURCE\.series/.test(app) && !/measured-plant/.test(app) && /value="plant-export"/.test(html) && /value="measured-plant">MEASURED \(plant meter, unaudited\)/.test(html), "the app never sets the MEASURED label itself");
+const card = html.split('id="plantCard"')[1].split('id="modes"')[0], panel = app.split("function plantPanel")[1].split("async function loadPlant")[0];
+[["card", card], ["summary panel", panel]].forEach(([n, x]) => ok(!CLAIM(x) && !/corroborat|consistency check|agrees/i.test(x) && !/diffPct|perHeat/.test(x), "Plant A " + n + ": no claim and no agreement figures"));
+ok(/SOURCE_LINE/.test(panel), "the line is on the summary panel");
+["chkCard", "recCard", "outCard"].forEach(id => ok(html.split('id="' + id + '"')[1].slice(0, 200).indexOf("plantLine") > 0, id + " has a place for the line"));
 
 // ---- anomaly heats: out of duration and gap statistics, inside every energy total ----
 const flagged = A.rows.filter(r => r.anomaly).map(r => r.id);
@@ -44,7 +68,7 @@ ok(A.time.durMin > 0 && Math.min.apply(null, A.rows.filter((r, i) => i && r.log 
 const ds = D.fromRows(A.rows, "plant-reported", "x"), view = D.view(ds, { n: 50 });
 ok(near(ds.days.reduce((a, x) => a + x.actual.kwh, 0), A.all.kwh) && ds.days.length === 11, "dashboard days (from the Date column) sum to the full energy: " + ds.days.length + " days");
 ok(/time anomaly/.test(D.receiptsHtml(D.view(D.fromRows(A.rows.filter(r => r.anomaly), "plant-reported", "x")))), "anomaly heats are marked in the dashboard table");
-ok(view.label === "PLANT-REPORTED (anonymised, unaudited)" && view.scaleNote === "", "heat logs: plant-reported, not scaled");
+ok(view.label === "PLANT-REPORTED (anonymised, unaudited)" && view.scaleNote === "", "heat logs are not scaled");
 
 // ---- the scale factor is applied to a copy ----
 const f = E.parseScale(P.SCALE_TEXT), before = texts.series, s = P.scaledSeries(E, texts.series);
@@ -66,22 +90,31 @@ const fpx = { method: "meter series", verdict: "WARN", ef: 0.71, efLabel: "x", u
 const fp = E.footprint(fpx), fp1 = E.footprint(Object.assign({}, fpx, { scaleNote: "" }));
 ok(fp.csv.split("\r\n")[1] === '"' + note + '"' && JSON.parse(fp.json).scale_note === note && fp1.csv.indexOf("scale") < 0 && !("scale_note" in JSON.parse(fp1.json)), "footprint CSV and JSON exports");
 ok(E.checksReportText(A.checks, "2026-12-21", note).indexOf(note) > 0 && /do not show that the data is genuine/.test(E.checksReportText(A.checks, "2026-12-21")), "data-checks report export");
-const scaledDays = D.fromRows(heats.map((h, i) => ({ id: h.id, tonnes: 0.5, kwh: R.rows[i].kwh, start: h.start, hold: 1 })), "measured-plant", "x"); scaledDays.scaleNote = note;
+const scaledDays = D.fromRows(heats.map((h, i) => ({ id: h.id, tonnes: 0.5, kwh: R.rows[i].kwh, start: h.start, hold: 1 })), P.SOURCE.series, "x"); scaledDays.scaleNote = note;
 const sv = D.view(scaledDays);
-ok(sv.charts.filter(c => c.shown).length === 2 && sv.charts.filter(c => c.shown).every(c => c.svg.indexOf(">" + note.replace("'", "'") + "</text>") > 0 && c.svg.split(note).length >= 3 && c.caption.indexOf(note) >= 0), "every scaled chart: on the chart, in its text alternative and caption");
-ok(D.receiptsHtml(sv).indexOf("scale ×0.6667") >= 0 && sv.label === "MEASURED (plant meter, unaudited)", "scaled receipts table carries the note; label measured (plant meter)");
+ok(sv.charts.filter(c => c.shown).length === 2 && sv.charts.filter(c => c.shown).every(c => c.svg.indexOf(">" + note + "</text>") > 0 && c.svg.split(note).length >= 3 && c.caption.indexOf(note) >= 0), "every scaled chart: on the chart, in its text alternative and caption");
+ok(D.receiptsHtml(sv).indexOf("x0.6667") >= 0 && sv.label === "plant-supplied analyzer export (unverified)", "scaled receipts table carries the note and label");
 const rows = E.parseHeatLog(texts.heat1, { map: P.HEAT_MAP, weightUnit: "kg" }).rows.map(r => Object.assign({ hash: "a" }, r));
 const studio = E.reportHtml({ date: "2026-12-21", source: "Plant A", ef: 0.71, efSource: "x", stats: E.logStats(rows, 0.71), rows, anchor: "a".repeat(64), scaleNote: note, seriesRows: R.rows, seriesInfo: "i",
   calibration: E.calibrate(heats.map((h, i) => ({ tonnes: 0.5 + i / 10, meltKwh: 100 + i, holdKw: 50 }))), comparison: E.compareLog(R.rows, rows, [0, 1, 2, 3, 4]) });
 const esc = note.replace("'", "'");
+const fpv = E.footprint(Object.assign({}, fpx, { sourceLine: line }));
+ok(!CLAIM(fpv.csv + fpv.json) && fpv.csv.indexOf(line) > 0 && JSON.parse(fpv.json).provenance === line && !/"unverified": false/.test(fpv.json), "Plant A footprint export: the line, and no blank column that could read as verified");
+ok(/unverified/.test(fp1.csv), "other data keeps the column");
 ok(studio.split(esc).length >= 5, "Studio pilot report: at the top, and on the meter-series, calibration and comparison sections (" + (studio.split(esc).length - 1) + ")");
 const gen = require("../tools/plant_report.js"), committed = fs.readFileSync(gen.OUT, "utf8").replace(/\r\n/g, "\n");
 ok(committed === gen.build(), "the committed one-page report matches the data (node tools/plant_report.js)");
 ok(committed.split(note).length >= 4, "one-page report: the note at the top and on the analyzer and check sections");
+const FORBIDDEN = /corroborat|consistency check|validated|agrees/i;
+ok(!FORBIDDEN.test(committed) && !CLAIM(committed) && committed.indexOf(line) > 0 && !/against [\d,]+ kWh on the panel/.test(committed) && /does not confirm the panel log/.test(committed), "one-page report: the line, no claim that the analyzer confirms the log");
+const pstudio = E.reportHtml({ date: "2026-12-21", source: "Plant A heat log, plant-supplied, unaudited", ef: 0.71, efSource: "x", stats: E.logStats(rows, 0.71), rows, anchor: "a".repeat(64), scaleNote: note, seriesRows: R.rows, seriesInfo: "i", notes: [line],
+  footprints: [Object.assign({ method: "meter series" }, fpv)] });
+const embedded = (pstudio.match(/data-t="[^"]*"/g) || []).map(m => decodeURIComponent(m.slice(8, -1))).join(" ");
+ok(embedded.length > 0 && !FORBIDDEN.test(pstudio + embedded) && !CLAIM(pstudio + embedded) && pstudio.indexOf(line) > 0, "Studio pilot report for Plant A, including its embedded exports");
 
 // ---- the report never claims the feeder current was measured ----
-[committed, studio].forEach((h, i) => ok(!/(750|780)\s*[-–]\s*810/.test(h) && !/feeder current[^.]*(fall|fell|within|inside)[^.]*band/i.test(h) && !/measured[^.]{0,40}current[^.]{0,40}\b(7[5-9]\d|8[01]\d)\b/i.test(h), "report " + i + ": no statement about a measured current of 750-810 A"));
-ok(/not measured/.test(committed), "one-page report says the current figure is derived, not measured");
+[committed, studio, pstudio].forEach((h, i) => ok(!/(750|780)\s*[-–]\s*810/.test(h) && !/feeder current[^.]*(fall|fell|within|inside)[^.]*band/i.test(h), "report " + i + ": no statement about a measured current of 750-810 A"));
+ok(/derived from kVA and voltage/.test(committed), "one-page report says the current is derived");
 
 // ---- private terms: from the environment only ----
 const terms = (process.env.PLANT_PRIVATE_TERMS || "").split(/[\n;,]+/).map(x => x.trim()).filter(Boolean);

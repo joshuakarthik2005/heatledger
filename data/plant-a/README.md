@@ -14,9 +14,7 @@
 
 > "anonymised energy and heat figures for your student project, competition entry and open-source prototype"
 
-and says:
-
-> "Plant name, my name, contact details and any photos with signage or faces must not appear in anything published."
+and requires that the plant's name, personal names, contact details and identifying images are not published. No images are published.
 
 The consent message is dated **29 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, headed 11:42 IST), after the run it describes ended.
 
@@ -28,33 +26,29 @@ The consent message is dated **29 Nov 2026** (`01_Plant_Reply_WhatsApp.txt`, hea
 
 ## Labels
 
-- **Heat logs: PLANT-REPORTED, anonymised, unaudited.**
-- **Analyzer series: MEASURED (plant meter, unaudited).**
+- **Heat logs: plant-supplied, unaudited.**
+- **Analyzer series: plant-supplied analyzer export (unverified).**
 
-## Scale note
+## Scale factor
 
-The plant states that its electrician entered a current scale factor of **1.5** on the Fluke on 27 Nov, so raw analyzer current, power and energy must be divided by 1.5 (about x0.6667). **This is plant-stated and unverified.** An earlier version of the analyzer notes, and the consent message, give a probe ratio of 1:1 and mention no scale factor; the file here is the later version that states it. **The raw file is untouched** (renamed only to add `_RAW`). The Studio applies the factor to a copy after loading and says so wherever scaled values appear.
+The plant states that raw analyzer current, power and energy must be divided by 1.5: **x0.6667 per the plant's note, unverified**. The "1:1" in the consent message is the probe ratio; the plant states that the 1.5 is a separate analyzer setting. **The raw file is untouched** (renamed only to add `_RAW`). The Studio applies the factor to a copy after loading and says so wherever scaled values appear.
 
-## Questions a reviewer may ask
+## Agreement between the two datasets
 
-**Is the 1.5 factor justified, when the consent message says "1:1"?** The 1:1 in the message is the probe ratio. The 1.5 is a separate analyzer setting, stated by the plant later. What the files themselves show: on each of the 28 full heats the raw analyzer energy is **1.47 to 1.57 times** the panel meter's, and after x0.6667 the per-heat difference averages **+0.9%** (mean absolute **1.4%**). This shows a steady offset of about 1.5 between the two instruments. By itself it does not show which one is right or what caused it.
+After the plant-stated x0.6667 factor, the analyzer energy inside the 29 logged heat windows is 9,463 kWh, equal to the panel total of 9,463 kWh to within 1 kWh. The 28 full heats differ individually by -2% to +5% and sum to +86 kWh. Heat H-2411-115 reads 127 kWh on the analyzer and 213 kWh on the panel over its logged window (04:55-05:35), which the analyzer fully covers (the analyzer file runs to 05:40). The plant's log remark attributes the short heat to a power cut for analyzer removal at 05:40. The logged tap time is 05:35 and the analyzer file runs to 05:40. The analyzer reads 127 kWh and the panel 213 kWh for the logged window. The analyzer total including the minutes between heats is 9,665 kWh. The agreement is closer than independent instruments would normally give, so the two datasets are not treated as independent corroboration of each other.
 
-**Why is the current so far below the plant's 780-810 A?** After the factor the peak is about **296 kW**, about **440 A** derived from kVA and voltage, which is **54%** of rated power. 780-810 A at 415 V and power factor 0.93 works out to about **520-540 kW**, close to the furnace's 550 kW rating, so the plant's figure reads as a full-power number. The window has no full-load period. Without the factor the raw peak would be about **659 A**, still short of 780 A, so there is a gap either way, though a smaller one.
+## Known limitations
 
-**How good is the log?** Seven heats have time-order anomalies: H-137, H-151, H-176, H-190 and H-202 start before the previous heat's tap, and H-115 and H-116 overlap each other across the two logs. The later log also has eight gaps of **5.3 to 12.9 hours** before early-morning heats, while the 27-29 Nov log runs through the night. The plant's summary calls the later period continuous operation; this difference is not explained.
-
-## Time anomalies
-
-Heats **H-115, H-116, H-137, H-151, H-176, H-190 and H-202** have time-order anomalies in the plant's log. Their energy values are unaffected and are included in every energy and intensity total. Time-based statistics for them are unreliable, so they are left out of duration and gap statistics only.
-
-The later log also has gaps of about 5 to 13 hours before H-124, H-135, H-148, H-163, H-174, H-186, H-201 and H-212. These are in the log as supplied and are not removed.
-
-## Feeder current and cables
-
-The 780-810 A full-load feeder current quoted in the facts file and the cable notes (and the 750-810 A "operating band" in the cable notes) is a **plant-stated nameplate value, NOT measured**. The analyzer window did not capture a sustained full-load period: after the scale factor, current derived from kVA and voltage is at most about 440 A. Cable and busbar details are as **photographed** or **seen** by the plant; no photos are in this repository.
+- **Plant-stated:** the 1.5 scale factor and the x0.6667 correction are plant-stated and unverified. The raw file is published unchanged.
+- **Plant-stated:** the panel kWh readings are taken manually by the furnace operator at tap and charge times, and the panel meter does not count energy between heats. The panel log therefore gives no idle-energy figure. Each heat's "before" reading equals the previous heat's "after" reading exactly, across all 128 heats.
+- **Plant-stated:** the furnace was off overnight in the 29 Nov-6 Dec log (that is the file name; the log runs to 7 Dec). It has eight overnight gaps of 5-13 hours, while the 27-29 Nov log runs through the night.
+- Seven heats have time-order anomalies (H-2411-115, 116, 137, 151, 176, 190, 202). Their energy is included, their timings are excluded from time statistics.
+- **Plant-stated:** the plant's specification sheet lists a full-load feeder current of 780-810 A, matching the 550 kW nameplate. The analyzer export, after the scale factor, peaks at about 296 kW (derived current about 420-440 A, as the file has no current column) with an average melt power of about 240 kW. The plant states the furnace ran at about 54% of rated power (the figure at that peak) because of a supply limit. All plant-stated and unverified.
+- The analyzer covers 29 of the 128 heats. The other 99 rest on the plant's log alone.
+- Nothing here is audited, certified or independently verified.
 
 ## What is here, and what is not
 
-Every file in this folder except this README and `SHA256SUMS` is exactly as supplied, byte for byte (`SHA256SUMS`, checked by `studio/test_plant.js`). Not included: the plant's one-page report (it makes a feeder-current claim the data does not support), a spreadsheet copy of the logs, the cover note, the photo list and the original archive. The documents here refer to some of those.
+Every file in this folder except this README and `SHA256SUMS` is exactly as supplied, byte for byte (`SHA256SUMS`, checked by `studio/test_plant.js`). Not included: the plant's one-page report, a spreadsheet copy of the logs, the cover note, other index files and the original archive. The documents here refer to some of those.
 
 The Studio's nine data checks only flag inconsistencies. **They do not prove that the data is genuine.** A summary computed from these files is in [`docs/plant-a-pilot-report.html`](../../docs/plant-a-pilot-report.html).

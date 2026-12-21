@@ -197,7 +197,11 @@
   let lastRows = [];
   // true while the Heat log box holds the Plant A log, so its time-anomaly heats are marked
   let plantOn = false;
-  const PLANT_NOTE = "Plant A: identity withheld. Heat log PLANT-REPORTED (anonymised, unaudited). Time-order anomalies in the plant's log (" + window.HLPlant.ANOMALY.join(", ") + ") affect duration and gap figures only; their energy is included in every total.";
+  let plantSeries = false; // true while the series box holds the Plant A analyzer export
+  const showPlant = () => { const line = window.HLPlant.SOURCE_LINE; [[".seriesLine", plantSeries], [".logLine", plantOn]].forEach(([sel, on]) => document.querySelectorAll(sel).forEach(el => { el.textContent = on ? line : ""; el.hidden = !on; })); };
+  // the plant's own factor carries its verified wording; any other factor on those values is the user's
+  const seriesNote = f => !plantSeries || f === 1 ? E.scaleNote(f) : Math.abs(f - E.parseScale(window.HLPlant.SCALE_TEXT)) < 1e-9 ? window.HLPlant.SCALE_NOTE : "scale ×" + +f.toFixed(4) + " entered by the user";
+  const PLANT_NOTE = "Plant A: identity withheld. Heat log plant-supplied, unaudited. Time-order anomalies in the plant's log (" + window.HLPlant.ANOMALY.join(", ") + ") affect duration and gap figures only; their energy is included in every total.";
   let userMap = null, lastStats = null, lastCmp = null;
   const FIELDS = [["weight", "Weight", 1], ["start", "Start time", 1], ["tap", "Tap time", 1], ["kwh", "kWh", 1], ["heat", "Heat no.", 0], ["grade", "Grade", 0], ["remarks", "Remarks", 0]];
   function parseLog() { const text = $("csv").value; let P = E.parseHeatLog(text);
@@ -210,9 +214,10 @@
       '<p><button class="act" id="mapApply">Apply mapping</button> <span class="mut">Detected delimiter: ' + (P.delimiter === "	" ? "tab" : P.delimiter === ";" ? "semicolon" : "comma") + "</span></p></div>"; }
   $("mapBox").onclick = ev => { if (ev.target.id !== "mapApply") return; const map = {}; $("mapBox").querySelectorAll("select[data-f]").forEach(sel => map[sel.dataset.f] = sel.value);
     const P0 = E.parseHeatLog($("csv").value); userMap = { sig: P0.headers.join(""), map, weightUnit: $("mapUnit").value }; calc(); };
-  $("csv").addEventListener("input", () => { userMap = null; plantOn = false; });
+  $("csv").addEventListener("input", () => { userMap = null; plantOn = false; showPlant(); });
+  $("scsv").addEventListener("input", () => { plantSeries = false; showPlant(); }); $("file").addEventListener("change", () => { plantOn = false; showPlant(); }); $("sfile").addEventListener("change", () => { plantSeries = false; showPlant(); });
   function calc() {
-    const P = parseLog(), set = settings(), ef = set.ef, tar = +$("tar").value; lastRows = []; $("outCard").style.display = "block"; $("flagBox").innerHTML = ""; anchorPanel("anchorP2", null);
+    const P = parseLog(), set = settings(), ef = set.ef, tar = +$("tar").value; lastRows = []; showPlant(); $("outCard").style.display = "block"; $("flagBox").innerHTML = ""; anchorPanel("anchorP2", null);
     $("mapBox").innerHTML = ""; lastStats = null;
     if (set.error) { $("lWarn").innerHTML = '<div class="warn">' + esc(set.error) + " No receipts until this is fixed (Receipt settings, above).</div>"; $("sumTiles").innerHTML = ""; $("tbl").innerHTML = ""; return; }
     lastSet = set;
@@ -241,7 +246,7 @@
       : '<p class="mut">No remarks contain "hold" or "long", so no heats are flagged.</p>';
     $("yNote").textContent = "Receipts from a heat log hash the totals you entered, not a 1-minute meter series, so they prove the log was not changed afterwards, not that it was right. Meter-grade receipts need the CT meter (see the meter series mode).";
   }
-  $("calc").onclick = calc; $("sample").onclick = () => { plantOn = false; $("csv").value = SAMPLE; calc(); };
+  $("calc").onclick = calc; $("sample").onclick = () => { plantOn = false; $("csv").value = SAMPLE; calc(); showPlant(); };
   $("file").onchange = ev => { const f = ev.target.files[0]; if (f) f.text().then(t => { $("csv").value = t; calc(); }); };
   const q = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // text from a user file must not run as a spreadsheet formula
     return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
@@ -267,7 +272,7 @@
     card.style.display = "block";
     if (!E.hasPanelReadings(P)) { $("chkBody").style.display = "none"; $("ack").checked = false; $("chkNote").textContent = "Data checks have not run: load a heat log with meter_before and meter_after columns in the Heat log CSV mode."; return; }
     const R = E.dataChecks(lastPs, P, { rated: +$("np").value, capacity: +$("cap").value, vnom: +$("vnom").value, dayOffset: +$("dayOff").value || 0 }), text = E.checksReportText(R);
-    CHK = { R, text, scaleNote: E.scaleNote(lastPs.scale || 1) };
+    CHK = { R, text, scaleNote: [seriesNote(lastPs.scale || 1), plantSeries ? window.HLPlant.SOURCE_LINE : ""].filter(Boolean).join("\n") };
     if (!prev || prev.text !== text) { // results changed: withdraw any earlier acknowledgement and receipts
       $("ack").checked = false; $("recCard").style.display = "none"; issuedCtx = null; if (SER) SER.issued = null; }
     $("chkNote").textContent = "These checks read the data and never change it. They only flag inconsistencies; they do not show that the data is genuine."; $("chkBody").style.display = "block";
@@ -304,7 +309,7 @@
     const factor = E.parseScale($("scale").value);
     if (!(factor > 0)) { warnBox("sWarn", ["The scale factor must be a number above 0, such as 1, 0.6667 or 1/1.5. Nothing was processed."]); return; }
     ps = E.scaleSeries(ps, factor); // a scaled copy: the loaded text and the parsed series stay as they were
-    const note = E.scaleNote(factor); if (note) w.unshift(note); setScaleNotes(note);
+    const note = seriesNote(factor); if (note) w.unshift(note); setScaleNotes(note); showPlant();
     lastPs = ps; runChecks();
     if (mt <= 1.2 * he) w.push("Melt threshold (" + mt + " kW) is close to the holding-power estimate (" + he + " kW): holding periods may be detected as melts. Lower the holding estimate or raise the threshold if you see false heats.");
     const det = E.detectClean(ps.p, he, mt), desc = E.describeDetected(ps.p, det, mt, ps.t0);
@@ -321,7 +326,7 @@
     if (!P.rows.length) { $("matchNote").textContent = "No valid heat log loaded. Paste one in the “Heat log CSV” mode first (or use the synthetic sample series, which also loads a synthetic log)."; return; }
     const mi = E.matchLog(SER.desc, P.rows, +$("dayOff").value || 0); SER.log = P.rows; SER.match = mi; runChecks();
     mi.forEach((j, i) => { if (j >= 0) SER.tonnes[i] = P.rows[j].tonnes; });
-    $("matchNote").textContent = "Matched " + mi.filter(j => j >= 0).length + " of " + SER.desc.length + " detected heats to " + P.rows.length + " log rows by time overlap. Check the table; edit tonnes if a match is wrong."; renderDet(); };
+    $("matchNote").textContent = "Paired " + mi.filter(j => j >= 0).length + " of " + SER.desc.length + " detected heats to " + P.rows.length + " log rows by time overlap. Check the table; edit tonnes if a pairing is wrong."; renderDet(); };
   let issuedCtx = null;
   $("issue").onclick = () => { if (!SER) return; runChecks();
     const failed = !!CHK && CHK.R.verdict === "FAIL";
@@ -329,7 +334,7 @@
     const set = settings(), ef = set.ef, idx = [];
     if (set.error) { $("matchNote").textContent = set.error + " No receipts until this is fixed (Receipt settings, above)."; return; }
     SER.desc.forEach((d, i) => { if (SER.tonnes[i] > 0) idx.push(i); });
-    if (!idx.length) { $("matchNote").textContent = "Enter tonnes for at least one heat (or match to a heat log) first."; return; }
+    if (!idx.length) { $("matchNote").textContent = "Enter tonnes for at least one heat (or pair with a heat log) first."; return; }
     const logRow = i => SER.log && SER.match[i] >= 0 ? SER.log[SER.match[i]] : null;
     const dateOf = m => SER.ps.startAbs == null ? E.dayDate($("fpDate").value, m) : new Date((SER.ps.startAbs - SER.ps.t0 + m) * 60000).toISOString().slice(0, 10);
     const heats = idx.map((i, n) => { const d = SER.desc[i], row = logRow(i); return { id: hid(n + 1), start: d.start, end: d.end, s: d.s, e: d.e, tonnes: +SER.tonnes[i].toFixed(3), status: failed ? "UNVERIFIED" : undefined, date: dateOf(d.start), grade: row ? row.grade : "" }; });
@@ -343,8 +348,8 @@
     // side-by-side vs heat log
     if (SER.log && idx.some(i => SER.match[i] >= 0)) { const C = E.compareLog(R.rows, SER.log, idx.map(i => SER.match[i])); SER.issued.C = C;
       $("cmpBox").innerHTML = '<h2 style="margin-top:14px">Meter series vs heat log (kWh per heat)</h2><div class="row">' + tile(C.pairs.length, "heats compared") + tile(C.mad.toFixed(1) + "%", "mean absolute difference") + "</div>" +
-        '<div class="tw"><table><tr><th>Heat</th><th>Meter kWh</th><th>Log kWh</th><th>Difference</th></tr>' + C.pairs.map(p => "<tr><td>" + p.id + "</td><td>" + f1(p.meter) + "</td><td>" + f1(p.log) + "</td><td>" + (p.pct >= 0 ? "+" : "") + p.pct.toFixed(1) + "%</td></tr>").join("") + '</table></div><p class="note">Difference = (meter − log) / log. Positive means the meter series recorded more energy than the log. The meter window may include holding time the log does not.</p>';
-    } else $("cmpBox").innerHTML = SER.log ? '<p class="mut">A heat log is loaded but no detected heat in these receipts is matched to it. Use “Match to heat log by time” to compare.</p>' : '<p class="mut">Load a heat log (Heat log CSV mode) and match by time to see a side-by-side comparison.</p>';
+        (plantSeries ? '<p class="note plantLine">' + window.HLPlant.SOURCE_LINE + "</p>" : "") + '<div class="tw"><table><tr><th>Heat</th><th>Meter kWh</th><th>Log kWh</th><th>Difference</th></tr>' + C.pairs.map(p => "<tr><td>" + p.id + "</td><td>" + f1(p.meter) + "</td><td>" + f1(p.log) + "</td><td>" + (p.pct >= 0 ? "+" : "") + p.pct.toFixed(1) + "%</td></tr>").join("") + '</table></div><p class="note">Difference = (meter − log) / log. Positive means the meter series recorded more energy than the log. The meter window may include holding time the log does not.</p>';
+    } else $("cmpBox").innerHTML = SER.log ? '<p class="mut">A heat log is loaded but no detected heat in these receipts is paired with it. Use “Pair with heat log by time” to compare.</p>' : '<p class="mut">Load a heat log (Heat log CSV mode) and pair by time to see a side-by-side comparison.</p>';
     // calibration
     const cal = E.calibrate(idx.map(i => ({ tonnes: SER.tonnes[i], meltKwh: SER.desc[i].meltKwh, holdKw: SER.desc[i].holdKw }))), nh = idx.filter(i => SER.desc[i].holdKw != null).length, fin = v => v != null && isFinite(v); SER.issued.cal = cal; SER.issued.nHold = nh;
     $("calBox").innerHTML = (cal.n < 20 ? '<div class="warn">Only ' + cal.n + " heat(s) used; calibration needs 20 or more to be reliable. Treat these as rough.</div>" : "") +
@@ -389,21 +394,21 @@
     return null;
   }
   $("sSample").onclick = () => { const S = syntheticSample(); if (!S) { warnBox("sWarn", ["Could not generate a sample."]); return; }
-    plantOn = false; $("scale").value = "1"; $("scsv").value = S.series; serMap = null; $("csv").value = S.log; $("np").value = 1500; $("mt").value = 200; mtTouched = true; $("he").value = 100; calc(); detect();
-    $("sWarn").insertAdjacentHTML("afterbegin", '<div class="warn"><b>SYNTHETIC sample.</b> Four simulated days generated in your browser by the reference model (engine.powerSeries) with nameplate 1500 kW and melt threshold 200 kW; a synthetic heat log was also loaded into the Heat log mode so you can try matching. No real foundry data.</div>'); };
+    plantOn = false; plantSeries = false; $("scale").value = "1"; $("scsv").value = S.series; serMap = null; $("csv").value = S.log; $("np").value = 1500; $("mt").value = 200; mtTouched = true; $("he").value = 100; calc(); detect();
+    $("sWarn").insertAdjacentHTML("afterbegin", '<div class="warn"><b>SYNTHETIC sample.</b> Four simulated days generated in your browser by the reference model (engine.powerSeries) with nameplate 1500 kW and melt threshold 200 kW; a synthetic heat log was also loaded into the Heat log mode so you can try pairing. No real foundry data.</div>'); };
 
   $("sGateway").onclick = () => { const G = window.HL_GATEWAY; if (!G) { warnBox("sWarn", ["The gateway sample did not load."]); return; }
-    $("scale").value = "1"; $("scsv").value = G.csv; serMap = null; $("np").value = 1.5; $("mt").value = 0.8; mtTouched = true; $("he").value = 0.2; detect();
+    plantSeries = false; showPlant(); $("scale").value = "1"; $("scsv").value = G.csv; serMap = null; $("np").value = 1.5; $("mt").value = 0.8; mtTouched = true; $("he").value = 0.2; detect();
     $("sWarn").insertAdjacentHTML("afterbegin", '<div class="warn"><b>' + esc(G.label) + ".</b> Twenty minutes written by the bench gateway while it read a simulated Modbus meter (a software load of about 1.5 kW). Nothing here was measured on a furnace or on any real meter. Nameplate 1.5 kW, melt threshold 0.8 kW and holding estimate 0.2 kW were set for it. The simulator pauses for 2 of every 6 minutes, less than the 6-minute gap the detector needs to split heats, so the run reads as one heat.</div>"); };
 
   // --- product footprint export (CSV / JSON) ---
   function footprintOf(kind) { // -> {method, csv, json} or null when there are no receipts of that kind
     let x = null;
-    if (kind === "meter series") { const I = SER && SER.issued; if (I) x = { verdict: I.fp.verdict, set: I.set, head: I.R.chain[I.R.chain.length - 1].hash, rows: I.fp.rows, scaleNote: I.scaleNote }; }
+    if (kind === "meter series") { const I = SER && SER.issued; if (I) x = { verdict: I.fp.verdict, set: I.set, head: I.R.chain[I.R.chain.length - 1].hash, rows: I.fp.rows, scaleNote: I.scaleNote, sourceLine: plantSeries ? window.HLPlant.SOURCE_LINE : "" }; }
     else if (lastRows.length) x = { verdict: "NOT RUN", set: lastSet, head: lastRows[lastRows.length - 1].full, // data checks run on a meter series only
       rows: lastRows.map((g, n) => ({ id: hid(n + 1), heatNo: g.heat, date: g.date, grade: g.grade, tonnes: g.tonnes, kwh: g.kwh, perT: g.perT, kgPerT: g.perT * lastSet.ef, u: g.unc, unverified: false, hash: g.full })) };
     if (!x) return null;
-    return Object.assign({ method: kind, rows: x.rows }, E.footprint({ method: kind, verdict: x.verdict, ef: x.set.ef, efLabel: x.set.efLabel, unc: x.set.unc, head: x.head, rows: x.rows, scaleNote: x.scaleNote }));
+    return Object.assign({ method: kind, rows: x.rows }, E.footprint({ method: kind, verdict: x.verdict, ef: x.set.ef, efLabel: x.set.efLabel, unc: x.set.unc, head: x.head, rows: x.rows, scaleNote: x.scaleNote, sourceLine: x.sourceLine !== undefined ? x.sourceLine : plantOn ? window.HLPlant.SOURCE_LINE : "" }));
   }
   const fpExport = (ext, mime) => () => {
     const kind = $("mSer").style.display !== "none" ? "meter series" : "heat log", f = footprintOf(kind);
@@ -420,8 +425,8 @@
     const data = { date: d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()), source: $("srcLabel").value || "user-supplied heat log, unaudited", ef,
       efSource: lastSet.efLabel, efCustom: lastSet.custom, unc: lastSet.unc, seriesRows: I ? I.R.rows : null, footprints: [footprintOf("heat log"), footprintOf("meter series")].filter(Boolean).map(f => Object.assign(f, { csv: bom(f.csv) })),
       stats: E.logStats(lastRows, ef), rows: lastRows, hasGrade: lastRows.some(r => r.grade), hasRemarks: lastRows.some(r => r.remarks), anchor: lastRows[lastRows.length - 1].full,
-      calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null, seriesUnverified: !!(I && I.unverified),
-      scaleNote: I ? I.scaleNote : "", notes: plantOn ? [PLANT_NOTE] : [], seriesInfo: I ? SER.ps.n + " readings, " + (SER.ps.step === 1 ? "1-minute" : SER.ps.step + "-minute") + ", " + (SER.ps.p.length / 60).toFixed(1) + " h; nameplate " + $("np").value + " kW, melt threshold " + SER.mt + " kW, holding estimate " + $("he").value + " kW; " + I.R.rows.length + " heats receipted" : "" };
+      calibration: I && I.cal ? Object.assign({ nHold: I.nHold }, I.cal) : null, comparison: I && I.C && !plantSeries ? I.C : null, seriesAnchor: I ? I.R.chain[I.R.chain.length - 1].hash : null, seriesUnverified: !!(I && I.unverified),
+      scaleNote: I ? I.scaleNote : "", notes: (plantOn || plantSeries ? [window.HLPlant.SOURCE_LINE] : []).concat(plantOn ? [PLANT_NOTE] : []), seriesInfo: I ? SER.ps.n + " readings, " + (SER.ps.step === 1 ? "1-minute" : SER.ps.step + "-minute") + ", " + (SER.ps.p.length / 60).toFixed(1) + " h; nameplate " + $("np").value + " kW, melt threshold " + SER.mt + " kW, holding estimate " + $("he").value + " kW; " + I.R.rows.length + " heats receipted" : "" };
     const w = window.open("", "_blank");
     if (!w) { note.textContent = "The browser blocked the new window. Allow pop-ups for this page and try again."; return; }
     w.document.open(); w.document.write(E.reportHtml(data)); w.document.close(); w.focus();
@@ -435,17 +440,22 @@
     const rowsHeat = () => lastRows.map(g => ({ id: String(g.heat), tonnes: g.tonnes, kwh: g.kwh, start: g.start, hold: g.hold == null ? null : g.hold }));
     const rowsSeries = () => { const I = SER && SER.issued; if (!I) return []; const t0 = SER.ps.t0 || 0; return I.R.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: t0 + r.start, hold: null })); };
     const scaleOfSeries = () => (SER && SER.issued ? SER.issued.scaleNote : "");
+    // Plant A data keeps its own label; it is not for the user to choose
+    const fixedSource = k => k === "plant" || (k === "heat" && plantOn) ? window.HLPlant.SOURCE.log : k === "series" && plantSeries ? window.HLPlant.SOURCE.series : "";
     function dataset() {
       const k = $("dashSrc").value;
       if (k === "demo") { demo = demo || D.syntheticDataset(E, { seed: 3, days: 10 }); return demo; }
-      if (k === "plant") return D.fromRows(plantRows || [], "plant-reported", "Plant A heat logs, 27 Nov to 7 Dec 2026 (dates from the logs)");
-      if (k === "series") { const ds = D.fromRows(rowsSeries(), prov.series, "Meter series (Your data tab)"); ds.scaleNote = scaleOfSeries(); return ds; }
-      return D.fromRows(k === "heat" ? rowsHeat() : rowsSeries(), prov[k], k === "heat" ? "Heat log (Your data tab)" : "Meter series (Your data tab)");
+      const P = window.HLPlant, fixed = fixedSource(k);
+      const ds = k === "plant" ? D.fromRows(plantRows || [], P.SOURCE.log, "Plant A heat logs, 27 Nov to 7 Dec 2026 (dates from the logs)")
+        : D.fromRows(k === "heat" ? rowsHeat() : rowsSeries(), fixed || prov[k], k === "heat" ? "Heat log (Your data tab)" : "Meter series (Your data tab)");
+      if (k === "series") ds.scaleNote = scaleOfSeries();
+      if (fixed) ds.sourceLine = P.SOURCE_LINE;
+      return ds;
     }
     function render() {
-      const k = $("dashSrc").value, ds = dataset(); $("dashProv").value = k === "demo" ? "synthetic" : k === "plant" ? "plant-reported" : prov[k]; $("dashProv").disabled = k === "demo" || k === "plant";
+      const k = $("dashSrc").value, ds = dataset(); $("dashProv").value = k === "demo" ? "synthetic" : fixedSource(k) || prov[k]; $("dashProv").disabled = k === "demo" || !!fixedSource(k);
       const v = D.view(ds, { n: $("dashN").value });
-      $("dashInfo").textContent = ds.name + ". Source label: " + v.label + (k === "demo" ? ". Generated here by the engine's own simulator, planner and evaluate; no real data." : ". The label comes from the selection above (set to synthetic when a sample button loaded the data); the Studio cannot check it." + (v.source === "unset" ? " Choose what this data is: synthetic, plant-reported (anonymised, unaudited), measured (bench, small load) or measured (plant meter, unaudited)." : ""));
+      $("dashInfo").textContent = ds.name + ". Source label: " + v.label + (k === "demo" ? ". Generated here by the engine's own simulator, planner and evaluate; no real data." : (fixedSource(k) ? ". " + window.HLPlant.SOURCE_LINE : ". The label comes from the selection above (set to synthetic when a sample button loaded the data); the Studio cannot check it.") + (v.source === "unset" ? " Choose what this data is: synthetic, plant-reported (anonymised, unaudited), measured (bench, small load) or measured (plant meter, unaudited)." : ""));
       if (v.scaleNote) $("dashInfo").textContent += " " + v.scaleNote + ".";
       $("dashMsg").innerHTML = v.enough ? "" : '<div class="card"><p role="status"><b>' + v.message + "</b></p>" + (k === "demo" ? "" : '<p class="mut">Load data on the Your data tab first. Days are counted from the heat start times.</p>') + "</div>";
       $("dashCharts").innerHTML = v.charts.map(c => '<div class="card chartcard" role="group" aria-label="' + c.title + '"><h3><span class="prov">' + c.label + "</span> " + c.title + "</h3>" +
@@ -470,11 +480,10 @@
     function plantPanel(A) {
       const t = A.time, s = A.series, row = (a, b) => "<tr><td>" + a + "</td><td>" + b + "</td></tr>";
       const logs = [["27-29 Nov log", A.log1], ["29 Nov-07 Dec log", A.log2], ["Both logs", A.all]];
-      return '<div class="warn"><b>PLANT-REPORTED (anonymised, unaudited)</b> heat logs; <b>MEASURED (plant meter, unaudited)</b> analyzer series, ' + esc(A.note) + ". The checks only flag inconsistencies; they do not show that the data is genuine.</div>" +
+      return '<div class="warn">Heat logs: <b>plant-supplied, unaudited</b>. Series: <b>plant-supplied analyzer export (unverified)</b>, ' + esc(A.note) + '.</div><p class="plantLine">' + P.SOURCE_LINE + '</p><p class="note">The data checks only flag inconsistencies; they do not show that the data is genuine.</p>' +
         '<div class="tw"><table><tr><th>Heat log</th><th>Heats</th><th>kWh</th><th>t</th><th>kWh/t</th></tr>' + logs.map(l => "<tr><td>" + l[0] + "</td><td>" + l[1].heats + "</td><td>" + f1(l[1].kwh, 0) + "</td><td>" + f1(l[1].tonnes, 2) + "</td><td>" + f1(l[1].kwh_t) + "</td></tr>").join("") + "</table></div>" +
-        '<div class="tw"><table>' + row("Analyzer, " + s.rows + " one-minute rows, " + esc(A.note), f1(s.correctedKwh, 0) + " kWh (raw " + f1(s.rawKwh, 0) + " kWh)") + row("Against the panel meter (" + s.panelKwh + " kWh)", (s.diffPct >= 0 ? "+" : "") + f1(s.diffPct) + "%") +
-        row("Per heat, " + s.perHeat.n + " full heats", "mean " + (s.perHeat.mean >= 0 ? "+" : "") + f1(s.perHeat.mean) + "% (" + f1(s.perHeat.min) + " to " + f1(s.perHeat.max) + ")") + row("Peak power, " + esc(A.note), f1(s.peakKw, 0) + " kW") +
-        row("Current, derived from kVA and voltage (not measured)", "at most " + f1(s.derivedAmps, 0) + " A") + row("Mean power between heats, " + esc(A.note), f1(s.betweenKw) + " kW") +
+        '<div class="tw"><table>' + row("Analyzer, " + s.rows + " one-minute rows, " + esc(A.note), f1(s.correctedKwh, 0) + " kWh (raw " + f1(s.rawKwh, 0) + " kWh)") +         row("Peak power, " + esc(A.note), f1(s.peakKw, 0) + " kW") +
+        row("Current, derived from kVA and voltage (the file has no current column)", "at most " + f1(s.derivedAmps, 0) + " A") + row("Mean power between heats, " + esc(A.note), f1(s.betweenKw) + " kW") +
         row("Melt duration (" + t.durations + " heats)", "mean " + f1(t.durMean) + " min, median " + f1(t.durMedian, 0)) + row("Gap between heats (" + t.gaps + " gaps)", "mean " + f1(t.gapMean) + " min, median " + f1(t.gapMedian, 0) + "; " + t.longGaps.length + " gaps over 4 h are in the log") +
         row('<span class="pill bad">time anomaly</span> left out of duration and gap figures only', t.excluded.join(", ")) + row("Logged holding over 15 min", "27-29 Nov: " + A.hold1.over15.length + " heats; later log: " + A.hold2.over15.length + " heats") + "</table></div>" +
         '<p class="note">Nine data checks on the 29 heats and the analyzer series: ' + A.checks.checks.map(c => c.n + " " + c.status).join(", ") + " (overall " + A.checks.verdict + "). Details are in the meter-series view below.</p>";
@@ -485,15 +494,14 @@
       try { texts = { heat1: await fetchText(P.FILES.heat1), heat2: await fetchText(P.FILES.heat2), series: await fetchText(P.FILES.series) }; }
       catch (e) { out.innerHTML = '<div class="warn">Could not load the Plant A files (' + esc(e.message) + ").</div>"; return; }
       const A = P.analyse(E, texts);
-      plantOn = true; plantRows = A.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: r.start, hold: r.hold, anomaly: r.anomaly }));
-      prov.heat = "plant-reported"; prov.series = "measured-plant";
+      plantOn = true; plantSeries = true; plantRows = A.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: r.start, hold: r.hold, anomaly: r.anomaly }));
       $("csv").value = texts.heat1; $("scsv").value = texts.series;
       $("np").value = P.PLANT.rated; $("cap").value = P.PLANT.capacity; $("vnom").value = P.PLANT.vnom; $("mt").value = 100; mtTouched = true; $("he").value = 100; $("dayOff").value = 0;
-      $("fpDate").value = P.PLANT.firstDay; $("scale").value = P.SCALE_TEXT; $("srcLabel").value = "Plant A heat log, plant-reported, anonymised, unaudited";
+      $("fpDate").value = P.PLANT.firstDay; $("scale").value = P.SCALE_TEXT; $("srcLabel").value = "Plant A heat log, plant-supplied, unaudited";
       const h = P.parseHeat(E, texts.heat1); userMap = { sig: h.headers.join(String.fromCharCode(1)), map: P.HEAT_MAP, weightUnit: "kg" }; // same signature parseLog builds
       const s = E.parseSeries(texts.series); serMap = { sig: s.sig, map: P.SERIES_MAP, unit: "kw" };
       calc(); detect(); $("matchBtn").click(); $("issue").click();
-      if (!Array.from($("dashSrc").options).some(o => o.value === "plant")) $("dashSrc").add(new Option("Plant A heat logs (both, plant-reported)", "plant"), 1);
+      if (!Array.from($("dashSrc").options).some(o => o.value === "plant")) $("dashSrc").add(new Option("Plant A heat logs (both, plant-supplied)", "plant"), 1);
       $("dashSrc").value = "plant";
       out.innerHTML = plantPanel(A);
     }

@@ -863,6 +863,9 @@
   // x: {method: "meter series"|"heat log", verdict, ef, efLabel, unc, head, rows: [{id, heatNo, date, grade, tonnes, kwh, perT, kgPerT, u, unverified, hash}]}
   function footprint(x) {
     const r1 = v => +(+v).toFixed(1);
+    // x.sourceLine: a data set with a stated source carries that line. Its all-blank "unverified" column is left out, so that
+    // an empty cell is never read as "this row has been verified".
+    const cols = x.sourceLine && !x.rows.some(r => r.unverified) ? FP_COLS.filter(k => k !== "unverified") : FP_COLS;
     const heats = x.rows.map(r => ({ heat_id: r.id, heat_no: r.heatNo || "", date: r.date || "", grade: r.grade || "", charge_weight_kg: +(r.tonnes * 1000).toFixed(3), kwh: r1(r.kwh), kwh_per_t: r1(r.perT),
       emission_factor_tco2_per_mwh: x.ef, emission_factor_label: x.efLabel, kgco2e_per_t: r1(r.kgPerT), kwh_uncertainty: r1(r.u.kwh), kwh_per_t_uncertainty: r1(r.u.kwh_per_t), kgco2e_per_t_uncertainty: r1(r.u.kgco2e_per_t),
       meter_accuracy_pct: x.unc.meter_pct, ct_accuracy_pct: x.unc.ct_pct, boundary_error_min: x.unc.boundary_min, boundary_error_kwh: r1(r.u.boundaryKwh), charge_weight_error_kg: x.unc.weight_kg,
@@ -870,8 +873,9 @@
     const cell = v => { let s = v === true ? "UNVERIFIED" : v === false ? "" : String(v);
       if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // text from a user file must not run as a spreadsheet formula
       return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    return { csv: [FOOTPRINT_HEADER].concat(x.scaleNote ? ['"' + x.scaleNote + '"'] : [], FP_COLS.join(","), heats.map(h => FP_COLS.map(k => cell(h[k])).join(","))).join("\r\n") + "\r\n",
-      json: JSON.stringify({ header: FOOTPRINT_HEADER, scale_note: x.scaleNote || undefined, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head, heats }, null, 2) };
+    return { csv: [FOOTPRINT_HEADER].concat(x.scaleNote ? ['"' + x.scaleNote + '"'] : [], x.sourceLine ? ['"' + x.sourceLine + '"'] : [], cols.join(","), heats.map(h => cols.map(k => cell(h[k])).join(","))).join("\r\n") + "\r\n",
+      json: JSON.stringify({ header: FOOTPRINT_HEADER, scale_note: x.scaleNote || undefined, provenance: x.sourceLine || undefined, method: x.method, data_check_verdict: x.verdict, chain_head_hash: x.head,
+        heats: cols === FP_COLS ? heats : heats.map(h => { const o = Object.assign({}, h); delete o.unverified; return o; }) }, null, 2) };
   }
 
   // what a heat log should record separately; printed in the pilot report

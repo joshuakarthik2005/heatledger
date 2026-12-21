@@ -4,10 +4,12 @@
     python tools/test_plant_ui.py                      # serves the repository root, as GitHub Pages does
     python tools/test_plant_ui.py --base https://joshuakarthik2005.github.io/heatledger/studio/
 """
-import argparse, functools, http.server, os, sys, threading
+import argparse, functools, http.server, os, re, sys, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NOTE = "scale ×0.6667 applied per the plant's note, unverified"
+NOTE = "x0.6667 per the plant's note, unverified"
+LINE = "Plant-supplied and unverified. See data/plant-a/README.md for known limitations."
+CLAIM = r"(?<!un)verified|validated|\bmeasured\b|corroborat|consistency check|agrees"
 
 
 def main():
@@ -33,12 +35,12 @@ def main():
             pg.goto(a.base + "index.html"); pg.click('#tabs button[data-t="t4"]'); pg.click("#loadPlant")
             pg.wait_for_selector("#plantOut table", timeout=60000)
             out = pg.inner_text("#plantOut")
-            ok("128" in out and "41930" in out and NOTE in out and "do not show that the data is genuine" in out, "%d px: summary of both logs, with the note and the checks caveat" % width)
+            ok("128" in out and "41930" in out and NOTE in out and LINE in out and not re.search(CLAIM, out, re.I) and "+2.1%" not in out, "%d px: summary of both logs, with the note and the unverified line, no claims" % width)
             ok(pg.input_value("#scale") == "1/1.5" and pg.input_value("#scsv").split("\n")[1].startswith("27-11-2026 06:15:00,89.3,"), "%d px: factor set, loaded series text unchanged" % width)
             pg.click('#modes button[data-m="mSer"]')
             checks = pg.inner_text("#chkList")
             print("     checks:", pg.inner_text("#chkVerdict"), "|", [s.inner_text() for s in pg.query_selector_all("#chkList .pill")])
-            ok(len(pg.query_selector_all("#chkList .pill")) == 9 and "do not show that the data is genuine" in pg.inner_text("#chkNote"), "%d px: nine checks shown with the caveat" % width)
+            ok(len(pg.query_selector_all("#chkList .pill")) == 9 and LINE in pg.inner_text("#chkCard") and LINE in pg.inner_text("#recCard"), "%d px: nine checks shown, the line on checks and receipts" % width)
             for card in ("#chkCard", "#detCard", "#recCard"):
                 notes = pg.query_selector_all(card + " .scaleNote")
                 ok(notes and all(n.is_visible() and n.inner_text() == NOTE for n in notes), "%d px: note on %s (%d)" % (width, card, len(notes)))
@@ -46,17 +48,20 @@ def main():
             ok(NOTE in pg.inner_text("#anchorP3"), "%d px: note on the anchor panel" % width)
             pg.click('#modes button[data-m="mLog"]')
             ok(pg.locator("#tbl tr", has_text="time anomaly").count() == 1, "%d px: H-2411-115 marked in the 29-heat table" % width)
+            ok(LINE in pg.inner_text("#outCard"), "%d px: the line on the heat-log receipts" % width)
             pg.click('#tabs button[data-t="t5"]')
-            ok(pg.input_value("#dashSrc") == "plant" and pg.input_value("#dashProv") == "plant-reported" and pg.locator("#dashCharts svg").count() == 2, "%d px: dashboard shows both logs, plant-reported" % width)
+            def clean():
+                return not re.search(CLAIM, " ".join([pg.inner_text("#dashInfo"), pg.inner_text("#dashCharts"), pg.inner_text("#dashTable"), pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text")]), re.I) and LINE in pg.inner_text("#dashTable") and pg.is_disabled("#dashProv")
+            ok(pg.input_value("#dashSrc") == "plant" and pg.input_value("#dashProv") == "plant-supplied-log" and pg.locator("#dashCharts svg").count() == 2 and clean(), "%d px: dashboard shows both logs, plant-supplied, with the line, label fixed" % width)
             pg.select_option("#dashSrc", "series")
-            ok(pg.input_value("#dashProv") == "measured-plant" and NOTE in pg.inner_text("#dashInfo") and NOTE in pg.inner_text("#dashTable"), "%d px: series labelled measured (plant meter), with the note" % width)
+            ok(pg.input_value("#dashProv") == "plant-export" and pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text") == "plant-supplied analyzer export (unverified)" and "plant-supplied analyzer export (unverified)" in pg.inner_text("#dashTable") and NOTE in pg.inner_text("#dashInfo") and NOTE in pg.inner_text("#dashTable") and clean(), "%d px: series is the plant-supplied export (unverified), never MEASURED, with the note and line" % width)
             ok(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "%d px: no horizontal scroll" % width)
             if width == 1280:
                 pg.click('#tabs button[data-t="t4"]')
                 with pg.context.expect_page() as rp:
                     pg.click("#repBtn") if pg.locator("#repBtn").count() else pg.click("#repCard button")
                 rep = rp.value; rep.wait_for_load_state(); body = rep.inner_text("body")
-                ok(body.count(NOTE) >= 4, "Studio pilot report carries the note %d times" % body.count(NOTE))
+                ok(body.count(NOTE) >= 3 and "Meter series vs heat log" not in body and LINE in body and not re.search("(?<!un)verified|validated|corroborat|consistency check|agrees|MEASURED", body), "Studio pilot report: note %d times, the line, no claim" % body.count(NOTE))
                 rep.close()
         br.close()
     print("console errors:", errors or "none")
