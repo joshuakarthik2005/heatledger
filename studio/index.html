@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HeatLedger Studio</title>
-<link rel="stylesheet" href="style.css"></head><body>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23e8903a'/%3E%3C/svg%3E"><link rel="stylesheet" href="style.css"></head><body>
 <header><h1>HeatLedger Studio</h1><p>Prototype · the reference model on tabs 1–3 uses SYNTHETIC data · everything runs in your browser, nothing is uploaded · <a href="verify.html" id="vLink">Verify a receipt chain →</a> · <a href="operator.html">Operator view (phone) →</a></p></header>
 <div class="banner">Numbers on the first three tabs come from a simulated foundry (assumptions in the Break-even tab). Only the “Your data” tab uses numbers you supply.</div>
 <nav id="tabs"><button data-t="t1" class="on">1 · Receipts</button><button data-t="t2">2 · Planner</button><button data-t="t3">3 · Break-even</button><button data-t="t4">4 · Your data</button><button data-t="t5">5 · Dashboard</button></nav>
@@ -119,7 +119,7 @@
  <div class="card"><h2>Dashboard: per day, baseline vs plan</h2>
   <div class="row" style="align-items:end">
    <div><label for="dashSrc">Data</label><select id="dashSrc"><option value="demo">Synthetic multi-day demo (10 days, seed 3)</option><option value="heat">Heat log (Your data tab)</option><option value="series">Meter series (Your data tab)</option></select></div>
-   <div><label for="dashProv">This data is</label><select id="dashProv"><option value="unset">not set (choose one)</option><option value="synthetic">synthetic</option><option value="plant-reported">plant-reported (anonymised, unaudited)</option><option value="measured">measured (bench, small load)</option><option value="measured-plant">MEASURED (plant meter, unaudited)</option><option value="plant-export">plant-supplied analyzer export (not independently audited)</option><option value="plant-supplied-log">plant-supplied, not independently audited</option></select></div>
+   <div><label for="dashProv">This data is</label><select id="dashProv"><option value="unset">not set (choose one)</option><option value="synthetic">synthetic</option><option value="plant-reported">plant-reported (anonymised, unaudited)</option><option value="measured-plant">plant meter (not independently audited)</option><option value="plant-export">plant-supplied analyzer export (not independently audited)</option><option value="plant-supplied-log">plant-supplied, not independently audited</option></select></div>
    <div><label for="dashN">Last N receipts</label><input id="dashN" type="number" min="1" max="50" value="10"></div></div>
   <p class="note" id="dashInfo"></p></div>
  <div id="dashMsg"></div>

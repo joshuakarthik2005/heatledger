@@ -8,7 +8,7 @@ ok(demo.source === "synthetic" && demo.days.length === 10 && demo.hasPlan, "synt
 
 // ---- 1. labels follow the source label, for each of the three sources (and an unset one) ----
 const mk = src => D.fromRows([0, 1, 2, 3, 4, 5].map(d => ({ id: "H" + d, tonnes: 1.2, kwh: 700 + d, start: d * 1440 + 480, hold: 12 })), src, "x");
-[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["measured-plant", "MEASURED (plant meter, unaudited)"], ["plant-export", "plant-supplied analyzer export (not independently audited)"], ["plant-supplied-log", "plant-supplied, not independently audited"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
+[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured-plant", "plant meter (not independently audited)"], ["plant-export", "plant-supplied analyzer export (not independently audited)"], ["plant-supplied-log", "plant-supplied, not independently audited"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
   const v = D.view(src === "synthetic" ? Object.assign({}, demo) : mk(src));
   ok(v.label === label, src + ": view label is " + label);
   ok(v.charts.filter(c => c.shown).length >= 1 && v.charts.every(c => c.label === label), src + ": every chart carries the label");
@@ -19,26 +19,25 @@ ok(D.view(Object.assign({}, mk("synthetic"), { source: "whatever" })).label === 
 // an unset source still draws the charts, but every heading, SVG and table row says SOURCE NOT SET, and never a provenance it was not given
 const unset = D.view(mk("unset"));
 ok(unset.enough && unset.charts.filter(c => c.shown).length >= 1 && unset.charts.every(c => c.label === "SOURCE NOT SET") && unset.rows.every(r => r.label === "SOURCE NOT SET"), "unset: charts, headings and table rows say SOURCE NOT SET");
-ok(unset.charts.filter(c => c.shown).every(c => c.svg.indexOf(">SOURCE NOT SET</text>") > 0 && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(c.svg)) && /SOURCE NOT SET/.test(D.receiptsHtml(unset)) && !/SYNTHETIC|PLANT-REPORTED|MEASURED/.test(D.receiptsHtml(unset)), "unset: the SVG, its text alternative and the table carry no other provenance");
-// the two MEASURED labels are different and never mixed up
-const mb = D.view(mk("measured")), mp = D.view(mk("measured-plant"));
-ok(mb.label === "MEASURED (bench, small load)" && mp.label === "MEASURED (plant meter, unaudited)" && mb.label !== mp.label, "bench and plant-meter MEASURED labels are distinct");
-ok(mp.charts.filter(c => c.shown).every(c => c.svg.indexOf(">MEASURED (plant meter, unaudited)</text>") > 0 && !/bench|SYNTHETIC|PLANT-REPORTED/.test(c.svg)) && mp.rows.every(r => r.label === "MEASURED (plant meter, unaudited)") && !/bench/.test(D.receiptsHtml(mp)), "plant-meter data: label in every chart, text alternative and table row, never 'bench'");
-ok(mb.charts.filter(c => c.shown).every(c => !/plant meter/.test(c.svg)) && !/plant meter/.test(D.receiptsHtml(mb)), "bench data never says plant meter");
-ok(["synthetic", "plant-reported", "measured", "measured-plant"].every(s => D.view(mk(s)).label !== "SOURCE NOT SET") && D.PROVENANCE.unset === "SOURCE NOT SET", "choosing a source replaces SOURCE NOT SET");
-ok(!/synthetic/i.test(D.view(mk("measured")).charts[0].svg.replace(/dash-kwh_t/g, "")), "measured data is never labelled synthetic");
+ok(unset.charts.filter(c => c.shown).every(c => c.svg.indexOf(">SOURCE NOT SET</text>") > 0 && !/SYNTHETIC|PLANT-REPORTED|plant meter/.test(c.svg)) && /SOURCE NOT SET/.test(D.receiptsHtml(unset)) && !/SYNTHETIC|PLANT-REPORTED|plant meter/.test(D.receiptsHtml(unset)), "unset: the SVG, its text alternative and the table carry no other provenance");
+// no bench option exists (no bench data; hardware is planned); the plant-meter label is the only meter label
+const mp = D.view(mk("measured-plant"));
+ok(mp.label === "plant meter (not independently audited)" && D.labelFor("measured") === "SOURCE NOT SET" && !Object.values(D.PROVENANCE).some(v => /bench|MEASURED/i.test(v)), "no bench label or MEASURED label exists; the old measured key falls back to SOURCE NOT SET");
+ok(mp.charts.filter(c => c.shown).every(c => c.svg.indexOf(">plant meter (not independently audited)</text>") > 0 && !/bench|SYNTHETIC|PLANT-REPORTED/.test(c.svg)) && mp.rows.every(r => r.label === "plant meter (not independently audited)") && !/bench/.test(D.receiptsHtml(mp)), "plant-meter data: label in every chart, text alternative and table row, never 'bench'");
+ok(["synthetic", "plant-reported", "measured-plant"].every(s => D.view(mk(s)).label !== "SOURCE NOT SET") && D.PROVENANCE.unset === "SOURCE NOT SET", "choosing a source replaces SOURCE NOT SET");
+ok(!/synthetic/i.test(D.view(mk("measured-plant")).charts[0].svg.replace(/dash-kwh_t/g, "")), "plant-meter data is never labelled synthetic");
 
 // ---- 2. under 5 days the charts are hidden, with the stated message ----
 [0, 1, 4].forEach(n => {
   const ds = D.fromRows(Array.from({ length: n }, (_, d) => ({ id: "H" + d, tonnes: 1, kwh: 600, start: d * 1440, hold: null })), "plant-reported", "x"), v = D.view(ds);
   ok(!v.enough && v.charts.length === 0 && v.message === "Needs at least 5 days of data; this dataset has " + n + ".", n + " days: charts hidden, message: " + v.message);
 });
-const five = D.view(D.fromRows(Array.from({ length: 5 }, (_, d) => ({ id: "H" + d, tonnes: 1, kwh: 600, start: d * 1440, hold: 30 })), "measured", "x"));
+const five = D.view(D.fromRows(Array.from({ length: 5 }, (_, d) => ({ id: "H" + d, tonnes: 1, kwh: 600, start: d * 1440, hold: 30 })), "measured-plant", "x"));
 ok(five.enough && five.message === "" && five.charts.length === 3, "5 days: charts shown");
 ok(!D.view(D.syntheticDataset(E, { seed: 3, days: 4 })).enough && D.view(D.syntheticDataset(E, { seed: 3, days: 4 })).charts.length === 0, "a 4-day synthetic dataset is hidden too");
 // data without pour times or holding minutes: that chart says why, the others still show
 ok(five.charts[2].shown === false && /no pour times/.test(five.charts[2].message) && five.charts[0].shown && five.charts[1].shown, "own data: late pours not available, kWh/t and holding shown");
-const noHold = D.view(D.fromRows(Array.from({ length: 6 }, (_, d) => ({ id: "H" + d, tonnes: 1, kwh: 600, start: d * 1440, hold: null })), "measured", "x"));
+const noHold = D.view(D.fromRows(Array.from({ length: 6 }, (_, d) => ({ id: "H" + d, tonnes: 1, kwh: 600, start: d * 1440, hold: null })), "measured-plant", "x"));
 ok(noHold.charts[1].shown === false && /no holding-minutes/.test(noHold.charts[1].message), "own data without hold minutes: holding chart explains");
 
 // ---- 3. totals equal the Receipts tab's totals for the same day, and the engine's own definitions ----
@@ -58,9 +57,9 @@ ok(demo.receipts[0].tonnes === ev.recs[0].tonnes && demo.receipts[0].id === "D01
 // ---- 4. saving percentage: only the engine's own number, only with a plan ----
 const v = D.view(demo);
 ok(v.saving.indexOf(sum.save_pct.toFixed(1) + "%") > 0 && /not a measured saving/.test(v.saving) && /SYNTHETIC/.test(v.saving), "saving text uses summarize().save_pct and says it is not a measured saving");
-ok(D.view(mk("measured")).saving === "", "no saving figure for data without a plan");
+ok(D.view(mk("measured-plant")).saving === "", "no saving figure for data without a plan");
 ok(v.charts.every(c => /not a measured saving/.test(c.caption)), "every baseline-vs-plan chart says the plan is model output, not a measured saving");
-ok(D.view(mk("measured")).charts.filter(c => c.shown).every(c => /no plan series/.test(c.caption) && !/baseline/i.test(c.caption.replace(/there is no plan/g, ""))), "own-data charts have no baseline or plan series");
+ok(D.view(mk("measured-plant")).charts.filter(c => c.shown).every(c => /no plan series/.test(c.caption) && !/baseline/i.test(c.caption.replace(/there is no plan/g, ""))), "own-data charts have no baseline or plan series");
 
 // ---- 5. receipts table ----
 ok(v.rows.length === 10 && v.rows[9].id === demo.receipts[demo.receipts.length - 1].id && v.receiptsN === 10, "last 10 receipts by default, newest last");

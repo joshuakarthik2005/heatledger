@@ -46,13 +46,13 @@ ok(!/14 consecutive|663 kWh/.test(readme + rootReadme.split("## Field evidence")
 const section = rootReadme.split("## Plant A data")[1].split("## Field evidence")[0];
 ok(!CLAIM(section) && /plant-supplied, not independently audited/.test(section) && !/corroborat|consistency check|agrees/i.test(section), "the main README's Plant A section");
 
-// ---- provenance for Plant A: never a MEASURED label; the line on each view ----
-ok(D.labelFor(P.SOURCE.series) === "plant-supplied analyzer export (not independently audited)" && D.labelFor(P.SOURCE.log) === "plant-supplied, not independently audited" && D.labelFor("measured-plant") === "MEASURED (plant meter, unaudited)", "labels; the MEASURED (plant meter) option is kept for future data");
+// ---- provenance for Plant A: never a meter label; the line on each view ----
+ok(D.labelFor(P.SOURCE.series) === "plant-supplied analyzer export (not independently audited)" && D.labelFor(P.SOURCE.log) === "plant-supplied, not independently audited" && D.labelFor("measured-plant") === "plant meter (not independently audited)", "labels; the plant-meter option is kept for future data");
 ["log", "series"].forEach(k => { const d = D.fromRows(A.rows, P.SOURCE[k], "x"); d.sourceLine = P.SOURCE_LINE; if (k === "series") d.scaleNote = P.SCALE_NOTE;
   const v = D.view(d), all = JSON.stringify(v) + D.receiptsHtml(v);
   ok(!CLAIM(all) && D.receiptsHtml(v).indexOf(line) >= 0 && v.charts.every(c => c.label === v.label), "dashboard " + k + ": the line under the table, no claim"); });
 const app = fs.readFileSync(path.join(__dirname, "app.js"), "utf8"), html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-ok(P.SOURCE.series !== "measured-plant" && /SOURCE\.series/.test(app) && !/measured-plant/.test(app) && /value="plant-export"/.test(html) && /value="measured-plant">MEASURED \(plant meter, unaudited\)/.test(html), "the app never sets the MEASURED label itself");
+ok(P.SOURCE.series !== "measured-plant" && /SOURCE\.series/.test(app) && !/measured-plant/.test(app) && /value="plant-export"/.test(html) && /value="measured-plant">plant meter \(not independently audited\)/.test(html) && !/MEASURED/.test(html), "the app never sets the plant-meter label itself, and the page has no MEASURED label");
 const card = html.split('id="plantCard"')[1].split('id="modes"')[0], panel = app.split("function plantPanel")[1].split("async function loadPlant")[0];
 [["card", card], ["summary panel", panel]].forEach(([n, x]) => ok(!CLAIM(x) && !/corroborat|consistency check|agrees/i.test(x) && !/diffPct|perHeat/.test(x), "Plant A " + n + ": no claim and no agreement figures"));
 ok(/SOURCE_LINE/.test(panel), "the line is on the summary panel");
