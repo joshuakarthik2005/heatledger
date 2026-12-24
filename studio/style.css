@@ -31,3 +31,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .chartcard{min-width:0}.chartcard svg{width:100%;height:auto}details{margin-top:8px}summary{cursor:pointer;color:var(--grn)}
 td.srcl{white-space:normal;text-align:left;min-width:110px}
 #dashTable table{font-size:11.5px}#dashTable th,#dashTable td{padding:5px 3px}#dashTable td.srcl{min-width:0}
+
+.plantLine:not([hidden]){display:block;background:#7a4300;border:2px solid #ffb347;color:#fff;font-size:16px;font-weight:700;border-radius:8px;padding:10px 14px;margin:10px 0}
+.plainResult{font-size:16px;font-weight:600;margin:10px 0}
+.reconPlain{display:block;margin-top:4px;font-weight:600;color:#ffd9a0}
+.chainNote{font-size:13px;margin-top:8px}
+footer.tested{margin:18px 24px;font-size:12.5px;color:var(--mut)}

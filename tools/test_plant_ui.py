@@ -7,8 +7,8 @@
 import argparse, functools, http.server, os, re, sys, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-NOTE = "x0.6667 per the plant's note, unverified"
-LINE = "Plant-supplied and unverified. See data/plant-a/README.md for known limitations."
+NOTE = "x0.6667 per the plant's note, not independently checked"
+LINE = "Plant-supplied data. Not independently audited. See data/plant-a/README.md for known limitations."
 CLAIM = r"(?<!un)verified|validated|\bmeasured\b|corroborat|consistency check|agrees"
 
 
@@ -35,7 +35,7 @@ def main():
             pg.goto(a.base + "index.html"); pg.click('#tabs button[data-t="t4"]'); pg.click("#loadPlant")
             pg.wait_for_selector("#plantOut table", timeout=60000)
             out = pg.inner_text("#plantOut")
-            ok("128" in out and "41930" in out and NOTE in out and LINE in out and not re.search(CLAIM, out, re.I) and "+2.1%" not in out, "%d px: summary of both logs, with the note and the unverified line, no claims" % width)
+            ok("128" in out and "41930" in out and NOTE in out and LINE in out and not re.search(CLAIM, out, re.I) and "+2.1%" not in out, "%d px: summary of both logs, with the note and the data-source line, no claims" % width)
             ok(pg.input_value("#scale") == "1/1.5" and pg.input_value("#scsv").split("\n")[1].startswith("27-11-2026 06:15:00,89.3,"), "%d px: factor set, loaded series text unchanged" % width)
             pg.click('#modes button[data-m="mSer"]')
             checks = pg.inner_text("#chkList")
@@ -54,7 +54,7 @@ def main():
                 return not re.search(CLAIM, " ".join([pg.inner_text("#dashInfo"), pg.inner_text("#dashCharts"), pg.inner_text("#dashTable"), pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text")]), re.I) and LINE in pg.inner_text("#dashTable") and pg.is_disabled("#dashProv")
             ok(pg.input_value("#dashSrc") == "plant" and pg.input_value("#dashProv") == "plant-supplied-log" and pg.locator("#dashCharts svg").count() == 2 and clean(), "%d px: dashboard shows both logs, plant-supplied, with the line, label fixed" % width)
             pg.select_option("#dashSrc", "series")
-            ok(pg.input_value("#dashProv") == "plant-export" and pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text") == "plant-supplied analyzer export (unverified)" and "plant-supplied analyzer export (unverified)" in pg.inner_text("#dashTable") and NOTE in pg.inner_text("#dashInfo") and NOTE in pg.inner_text("#dashTable") and clean(), "%d px: series is the plant-supplied export (unverified), never MEASURED, with the note and line" % width)
+            ok(pg.input_value("#dashProv") == "plant-export" and pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text") == "plant-supplied analyzer export (not independently audited)" and "plant-supplied analyzer export (not independently audited)" in pg.inner_text("#dashTable") and NOTE in pg.inner_text("#dashInfo") and NOTE in pg.inner_text("#dashTable") and clean(), "%d px: series is the plant-supplied export (unverified), never MEASURED, with the note and line" % width)
             ok(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "%d px: no horizontal scroll" % width)
             if width == 1280:
                 pg.click('#tabs button[data-t="t4"]')

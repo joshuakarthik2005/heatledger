@@ -15,9 +15,9 @@ function build() {
   return "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>HeatLedger pilot report: Plant A</title><style>" +
     "@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:9.5pt/1.35 system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#111;background:#fff;margin:0 auto;padding:14px;max-width:190mm}" +
     "h1{font-size:16pt;margin:0 0 2px}h2{font-size:11pt;margin:10px 0 4px;border-bottom:1px solid #999}table{width:100%;border-collapse:collapse;font-size:8.8pt}th,td{border-bottom:1px solid #bbb;padding:2px 4px;text-align:right}" +
-    "th:first-child,td:first-child{text-align:left}th{background:#eee}.w{border:1px solid #a60;background:#fff4e5;padding:4px 8px;margin:6px 0}ul{margin:2px 0 0 18px;padding:0}</style></head><body>\n" +
+    "th:first-child,td:first-child{text-align:left}th{background:#eee}.w{border:1px solid #a60;background:#fff4e5;padding:4px 8px;margin:6px 0}.pl{display:block;font-size:13pt;font-weight:700;color:#000;background:#ffe2b0;border:2px solid #a60;padding:6px 8px;margin:6px 0}ul{margin:2px 0 0 18px;padding:0}</style></head><body>\n" +
     "<h1>HeatLedger pilot report: Plant A</h1><div>One induction foundry, identity withheld at the plant's request. Every figure below is computed from the files in data/plant-a.</div>\n" +
-    "<div class=\"w\"><b>Heat logs: plant-supplied, unaudited. Analyzer series: plant-supplied analyzer export (unverified).</b><br>Analyzer values: " + esc(n) + ".<br>" + esc(P.SOURCE_LINE) + "</div>\n" +
+    "<div class=\"w\"><b>Heat logs: plant-supplied, not independently audited. Analyzer series: plant-supplied analyzer export (not independently audited).</b><br>Analyzer values: " + esc(n) + ".</div><div class=\"pl\">" + esc(P.SOURCE_LINE) + "</div>\n" +
     "<h2>Heat logs, 27 Nov to 7 Dec 2026</h2>" + table(["Log", "Heats", "Panel kWh", "Charge t", "kWh/t"], [log("27-29 Nov", A.log1), log("29 Nov-7 Dec", A.log2), log("Both", A.all)]) + "\n" +
     "<h2>Analyzer export, 27-29 Nov (" + esc(n) + ")</h2>" + table(["Quantity", "Value"], [
       ["One-minute rows; time gaps; rows with kVA below kW", s.rows + "; " + s.gaps + "; " + s.kvaBelowKw],
@@ -30,9 +30,9 @@ function build() {
       ["Time anomaly, left out of duration and gap figures only", t.excluded.map(x => x.replace("H-2411-", "H-")).join(", ")],
       ["Logged holding, 27-29 Nov", A.hold1.total + " min; over 15 min on " + A.hold1.over15.length + " heats (" + f(A.hold1.over15KwhT) + " kWh/t against " + f(A.hold1.restKwhT) + ")"],
       ["Logged holding, 29 Nov-7 Dec", A.hold2.total + " min; over 15 min on " + A.hold2.over15.length + " heats (" + f(A.hold2.over15KwhT) + " kWh/t against " + f(A.hold2.restKwhT) + ")"]]) + "\n" +
-    "<h2>Data checks, 29 heats and analyzer series (" + esc(n) + ")</h2>" + table(["Check", "Result"], A.checks.checks.map(c => [c.n + ". " + esc(c.title), c.status])) +
+    "<h2>Data checks, 29 heats and analyzer series (" + esc(n) + ")</h2>" + table(["Check", "Result"], A.checks.checks.map(c => [c.n + ". " + esc(c.title), c.status])) + (E.reconLine(A.checks, "analyzer") ? "<div><b>" + esc(E.reconLine(A.checks, "analyzer")) + "</b></div>" : "") +
     "<div>Overall: " + A.checks.verdict + ". Check 1 warns on the last heat, H-115; the plant's log remark attributes that short heat to a power cut for analyzer removal at 05:40. These checks only flag inconsistencies; they do not show that the data is genuine, and a PASS does not confirm the panel log. The two datasets are not treated as independent of each other.</div>\n" +
-    "<h2>Limits</h2><ul><li>One plant, 128 heats. The analyzer covers 29 of them; the other 99 rest on the plant's log alone.</li><li>The 1.5 scale factor and the correction are plant-stated and unverified.</li>" +
+    "<h2>Limits</h2><ul><li>One plant, 128 heats. The analyzer covers 29 of them; the other 99 rest on the plant's log alone.</li><li>The 1.5 scale factor and the correction are plant-stated, not independently checked.</li>" +
     "<li>Nothing here is audited, certified or independently verified. See data/plant-a/README.md for known limitations.</li><li>Higher kWh/t on long-hold heats is an observation, not proof that holding caused it.</li></ul>\n</body></html>\n";
 }
 

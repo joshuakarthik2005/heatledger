@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
   var MIN_DAYS = 5;
-  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)", "measured-plant": "MEASURED (plant meter, unaudited)", "plant-export": "plant-supplied analyzer export (unverified)", "plant-supplied-log": "plant-supplied, unaudited" };
+  var PROVENANCE = { "unset": "SOURCE NOT SET", "synthetic": "SYNTHETIC", "plant-reported": "PLANT-REPORTED (anonymised, unaudited)", "measured": "MEASURED (bench, small load)", "measured-plant": "MEASURED (plant meter, unaudited)", "plant-export": "plant-supplied analyzer export (not independently audited)", "plant-supplied-log": "plant-supplied, not independently audited" };
   var COLORS = { baseline: "#f08a4b", plan: "#5fd3a6", actual: "#5fd3a6", text: "#f1efe8", muted: "#a9b8b0", card: "#1d2e27", grid: "#3a5247" };
 
   function labelFor(source) { return PROVENANCE[source] || "SOURCE NOT SET"; }

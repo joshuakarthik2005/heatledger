@@ -13,6 +13,7 @@
  <input id="anchorIn" class="hash" placeholder="64 hex characters" spellcheck="false" autocomplete="off">
  <p style="margin-top:12px"><button class="act" id="vBtn">Verify</button> <button class="act alt" id="exOk">Load synthetic example</button> <button class="act alt" id="exBad">Load tampered synthetic example</button></p>
 </div>
+<p class="note chainNote" id="chainNote">The chain proves the record was not edited after it was made. It does not prove the meter reading was correct.</p>
 <div class="card" id="out" style="display:none"><h2>Result</h2><div class="verdict" id="verdict"></div><p class="mut" id="headLine"></p><div class="tw" id="tbl"></div>
  <p class="note">OK means: every heat's hash matches its content, every heat links to the one before, and the last hash equals the anchor you supplied. It proves the record was not changed after the anchor was posted. It does not prove the meter was correct or that the readings were honest at the time.</p></div>
 <div class="card"><h2>Is the head hash in the published anchor log?</h2>
@@ -36,7 +37,7 @@
     if (!/^[0-9a-f]{64}$/.test(anchor)) return show("Enter the anchored head hash: 64 hexadecimal characters.");
     const r = E.verifyChainDetail(p.chain, anchor);
     $("out").style.display = "block";
-    $("verdict").innerHTML = r.ok ? '<span class="ok">OVERALL: OK</span> · ' + r.heats.length + " heats verified" + (r.heats.some(h => h.status) ? ' · <span class="bad">marked UNVERIFIED by the issuer (data checks failed)</span>' : "") + (r.heats.some(h => h.scale) ? '<br><span class="bad" style="font-size:15px">' + esc(r.heats.find(h => h.scale).scale) + "</span>" : "") : '<span class="bad">OVERALL: ' + esc(r.verdict) + "</span>";
+    $("verdict").innerHTML = r.ok ? '<span class="ok">OVERALL: OK</span> · ' + r.heats.length + " heats: chain intact" + (r.heats.some(h => h.status) ? ' · <span class="bad">marked UNVERIFIED by the issuer (data checks failed)</span>' : "") + (r.heats.some(h => h.scale) ? '<br><span class="bad" style="font-size:15px">' + esc(r.heats.find(h => h.scale).scale) + "</span>" : "") : '<span class="bad">OVERALL: ' + esc(r.verdict) + "</span>";
     $("headLine").innerHTML = "Head hash in chain: <span class=hash>" + esc(r.head) + "</span> " + (r.anchorMatches ? '<span class="pill ok">matches anchor</span>' : '<span class="pill bad">differs from anchor</span>');
     const has = r.heats.some(h => h.unc || h.ef != null), wrap = ' style="white-space:normal;text-align:left;min-width:220px"';
     const inputs = h => (h.ef != null ? "Factor " + esc(h.ef) + " tCO₂/MWh, " + esc(h.efLabel) : "no factor recorded") +

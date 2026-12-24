@@ -332,7 +332,7 @@
     const m = /^\s*(\d+(?:\.\d+)?)\s*(?:\/\s*(\d+(?:\.\d+)?))?\s*$/.exec(String(text)); if (!m) return NaN;
     const v = m[2] === undefined ? +m[1] : +m[1] / +m[2]; return isFinite(v) && v > 0 ? v : NaN;
   }
-  function scaleNote(f) { return f === 1 ? "" : "scale \u00d7" + +(+f).toFixed(4) + " applied per the plant's note, unverified"; }
+  function scaleNote(f) { return f === 1 ? "" : "scale \u00d7" + +(+f).toFixed(4) + " applied per the plant's note, not independently checked"; }
   function scaleSeries(ps, f) {
     if (f === 1) return ps;
     const sc = x => x * f;
@@ -937,9 +937,12 @@
     return h;
   }
 
+  // Plain-language line under the per-heat reconciliation warning, filled from the check's own per-heat results (text only).
+  function reconLine(R, who) { const hs = (R && R.heats || []).filter(h => h.diffPct != null), bad = hs.filter(h => Math.abs(h.diffPct) > 12).length;
+    return bad ? bad + " of " + hs.length + " heats: " + (who || "meter series") + " and panel kWh differ by more than 12%." : ""; }
   return { BASE, pyround, pyFloat, multMinute, avgm, meltMin, makeRng, makeDay, baselinePlan, planDP, evaluate, study, summarize,
     powerSeries, detectClean, matchHeats, calibrate, sha256, buildChain, verifyChain, rechainFrom, payload, receiptFromReadings, parseClock, parseCsv, ZERO,
     exportChain, parseChainJson, verifyChainDetail, ANCHOR_LOG_URL, anchorRecord, parseAnchorLog, findAnchor, lookupAnchor, splitCsvLine, readCsv, detectDelimiter, headerKey, autoMap, parseHeatLog, logStats, parseTimestamp, parseSeries, seriesCols, defaultMeltThreshold,
-    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml, parseScale, scaleNote, scaleSeries,
+    describeDetected, matchLog, seriesReceipts, compareLog, median, reportHtml, parseScale, scaleNote, scaleSeries, reconLine,
     hasPanelReadings, dataChecks, checksReportText, CEA_EF, checkSettings, uncertainty, FOOTPRINT_HEADER, footprint, dayDate, withBom, PRESET_500, makeDay500, REAL500, realDay, realDays, realRun, realStudy, LOG_FIELDS };
 });

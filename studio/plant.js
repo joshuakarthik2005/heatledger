@@ -1,6 +1,6 @@
 /* Plant A: one foundry, identity withheld. Loading and summarising the files in data/plant-a/ (never changed).
-   The heat logs are plant-supplied and unaudited; the analyzer file is a plant-supplied export, unverified. The plant
-   states that its values must be divided by 1.5 (unverified). Every number here is computed from the files. */
+   The heat logs are plant-supplied and not independently audited; the analyzer file is a plant-supplied export, not independently audited. The plant
+   states that its values must be divided by 1.5 (not independently checked). Every number here is computed from the files. */
 (function (root) {
   "use strict";
   var BASE = "../data/plant-a/";
@@ -8,8 +8,8 @@
   // heats with time-order problems in the plant's log: left out of duration and gap statistics only, kept in every energy total
   var ANOMALY = ["115", "116", "137", "151", "176", "190", "202"].map(function (n) { return "H-2411-" + n; });
   var SCALE_TEXT = "1/1.5";
-  var SCALE_NOTE = "x0.6667 per the plant's note, unverified";
-  var SOURCE_LINE = "Plant-supplied and unverified. See data/plant-a/README.md for known limitations.";
+  var SCALE_NOTE = "x0.6667 per the plant's note, not independently checked";
+  var SOURCE_LINE = "Plant-supplied data. Not independently audited. See data/plant-a/README.md for known limitations.";
   var SOURCE = { log: "plant-supplied-log", series: "plant-export" }; // provenance keys in dashboard.js
   var HEAT_MAP = { heat: "Heat_No", weight: "Charge_Weight_kg", grade: "Grade", start: "Start_Time", tap: "Tap_Time", kwh: "Panel_kWh_Diff", meter_before: "Panel_kWh_Before", meter_after: "Panel_kWh_After", remarks: "Remarks", hold_min: "Wait_Hold_min" };
   var SERIES_MAP = { ts: "Timestamp", kw: "kW_Total", l1: "kW_L1", l2: "kW_L2", l3: "kW_L3", kva: "kVA_Total", pf: "PF_Total" };

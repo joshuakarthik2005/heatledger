@@ -8,7 +8,7 @@ ok(demo.source === "synthetic" && demo.days.length === 10 && demo.hasPlan, "synt
 
 // ---- 1. labels follow the source label, for each of the three sources (and an unset one) ----
 const mk = src => D.fromRows([0, 1, 2, 3, 4, 5].map(d => ({ id: "H" + d, tonnes: 1.2, kwh: 700 + d, start: d * 1440 + 480, hold: 12 })), src, "x");
-[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["measured-plant", "MEASURED (plant meter, unaudited)"], ["plant-export", "plant-supplied analyzer export (unverified)"], ["plant-supplied-log", "plant-supplied, unaudited"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
+[["synthetic", "SYNTHETIC"], ["plant-reported", "PLANT-REPORTED (anonymised, unaudited)"], ["measured", "MEASURED (bench, small load)"], ["measured-plant", "MEASURED (plant meter, unaudited)"], ["plant-export", "plant-supplied analyzer export (not independently audited)"], ["plant-supplied-log", "plant-supplied, not independently audited"], ["unset", "SOURCE NOT SET"]].forEach(([src, label]) => {
   const v = D.view(src === "synthetic" ? Object.assign({}, demo) : mk(src));
   ok(v.label === label, src + ": view label is " + label);
   ok(v.charts.filter(c => c.shown).length >= 1 && v.charts.every(c => c.label === label), src + ": every chart carries the label");
