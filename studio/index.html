@@ -95,7 +95,7 @@
   <div><label>Nominal voltage V (for data checks)</label><input id="vnom" type="number" value="415"></div>
   <div><label for="scale">Scale factor on the series (1 = as loaded; e.g. 1/1.5)</label><input id="scale" type="text" value="1"></div></div>
  <p style="margin-top:10px"><button class="act" id="detect">Detect heats</button> <button class="act alt" id="sSample">Load synthetic sample series (generated, not real)</button> <button class="act alt" id="sGateway">Load gateway sample (simulated meter)</button></p>
- <p class="note">The gateway sample is <b>simulated meter, not real data</b>: 20 minutes of output from the bench gateway reading a simulated Modbus meter.</p>
+ <p class="note">The gateway sample is <b>simulated meter, not real data</b>: 20 minutes of output from the gateway script reading a simulated Modbus meter.</p>
  <div id="sWarn"></div><div id="sMapBox"></div></div>
  <div class="card" id="chkCard" style="display:none"><h2>Data checks</h2><p class="note plantLine seriesLine" hidden></p><div class="warn scaleNote" hidden></div><p class="mut" id="chkNote"></p><div id="chkBody" style="display:none"><div class="verdict" id="chkVerdict"></div><div id="chkList"></div><div class="tw" id="chkTbl"></div>
   <p id="ackRow" style="display:none"><label><input type="checkbox" id="ack" style="width:auto"> I understand, proceed (receipts will be marked UNVERIFIED)</label></p>
