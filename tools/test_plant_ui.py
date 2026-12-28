@@ -51,6 +51,10 @@ def main():
             ok(LINE in pg.inner_text("#outCard"), "%d px: the line on the heat-log receipts" % width)
             cut = pg.evaluate("""() => Array.from(document.querySelectorAll(".tw")).filter(e => e.getBoundingClientRect().width > 0 && e.scrollWidth - e.clientWidth > 1).map(e => e.id || e.className)""")
             ok(not cut, "%d px: Your data tables show every column, no sideways scroll (%s)" % (width, cut))
+            if width == 1280:
+                hh = pg.evaluate("""() => { const rows = Array.from(document.querySelectorAll("#outCard #tbl tr")).slice(1), ln = c => { const g = document.createRange(); g.selectNodeContents(c); return new Set(Array.from(g.getClientRects()).map(x => Math.round(x.bottom))).size; };
+                    return { ws: [rows[0].cells[0], rows[0].cells[rows[0].cells.length - 1]].map(c => getComputedStyle(c).whiteSpace), hash: rows.every(r => ln(r.cells[r.cells.length - 1]) === 1), heat: rows.filter(r => !r.cells[0].querySelector(".pill")).every(r => ln(r.cells[0]) === 1) } }""")
+                ok(hh["ws"] == ["nowrap", "nowrap"] and hh["hash"] and hh["heat"], "1280 px: heat ids and hashes stay on one line in the per-heat results")
             pg.click('#modes button[data-m="mSer"]')
             cut = pg.evaluate("""() => Array.from(document.querySelectorAll(".tw")).filter(e => e.getBoundingClientRect().width > 0 && e.scrollWidth - e.clientWidth > 1).map(e => e.id || e.className)""")
             ok(not cut, "%d px: meter-series tables show every column (%s)" % (width, cut))

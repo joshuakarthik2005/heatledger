@@ -20,7 +20,7 @@ Submission to the Yuva Yodha Energy Tech Hackathon 2026, Challenge 04 (Smart Man
 | `charts/` | Daily kWh/t, one-day schedule, shiftable window and sensitivity charts |
 | `heatledger_500kg_real.py` | 500 kg, real-timing scenario (synthetic; holding power unmeasured) |
 | `heatledger_500kg.py`, `results/` | 500 kg first version with rated-power melts (synthetic), and result files for both |
-| `hardware_kit/` | Bench metering node kit: firmware (written, not built), gateway and simulated meter, docs. Simulated meter only; no furnace data (see "Hardware node") |
+| `hardware_kit/` | Planned metering node kit: firmware (written, not built), gateway and simulated meter, docs. Simulated meter only; no furnace data (see "Hardware node") |
 | `design/`, `tools/make_design.py` | Architecture, data schema, manager dashboard, operator screen, receipt and live heat view, and verifier screenshots (synthetic chains; `10_` serves an invented log line and says so on the image) |
 
 ## Architecture

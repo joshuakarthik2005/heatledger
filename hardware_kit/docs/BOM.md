@@ -1,4 +1,4 @@
-# Bill of materials: HeatLedger bench metering node
+# Bill of materials: HeatLedger planned metering node
 
 Prices are INR including GST, read from the product pages on 8 Dec 2026 (stored copies); they change, so re-check when ordering.
 Items marked "estimate" were not looked up.

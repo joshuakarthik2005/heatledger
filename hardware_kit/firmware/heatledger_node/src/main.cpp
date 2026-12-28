@@ -1,6 +1,6 @@
 // HeatLedger metering node: reads a PZEM-004T v3 once a second and serves the values as Modbus TCP
 // input registers (see gateway/register_map.md). Status register 9 = 1 means the last PZEM read failed.
-// STATUS: written for a bench build; NOT yet compiled or run on hardware by the author of this file.
+// STATUS: written for a planned build; NOT yet compiled or run on hardware by the author of this file.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <PZEM004Tv30.h>
