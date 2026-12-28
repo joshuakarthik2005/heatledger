@@ -38,49 +38,96 @@ td.srcl{white-space:normal;text-align:left;min-width:110px}
 .chainNote{font-size:13px;margin-top:8px}
 footer.tested{margin:18px 24px;font-size:12.5px;color:var(--mut)}
 
-/* ---- Visual layer: glass on the frame, solid panels for numbers, motion. No engine or wording changes. ---- */
-:root{--glass:rgba(29,46,39,.58);--glass-edge:rgba(255,255,255,.12);--panel:rgba(29,46,39,.95);--panel-edge:rgba(255,255,255,.09);--shadow:0 6px 22px rgba(0,0,0,.28);--focus:#ffd27a}
-html{background:#0f1a16}
-body{background:transparent;position:relative}
-body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 520px at 8% -8%,#25483b 0,transparent 62%),radial-gradient(800px 480px at 100% 0,#3a3320 0,transparent 58%),linear-gradient(165deg,#0d1612,#14211c 55%,#0f1a16)}
-header,nav,footer.tested{background:var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--shadow);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
-header{margin:12px 16px 0;padding:16px 20px 12px;border-radius:16px 16px 0 0;border-bottom:0}
-nav{margin:0 16px;padding:10px 20px 12px;border-radius:0 0 16px 16px;border-top:1px solid rgba(255,255,255,.06)}
-footer.tested{margin:18px 16px 16px;padding:10px 20px;border-radius:14px}
-.card{position:relative;isolation:isolate;background:var(--panel);border-color:var(--panel-edge);box-shadow:var(--shadow);transition:transform .16s ease,box-shadow .16s ease}
-.tile{background:rgba(14,24,20,.94);border-color:var(--panel-edge)}
-dialog,.modal{background:var(--glass);color:var(--ink);border:1px solid var(--glass-edge);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+/* ---- Visual layer: calm dark glass over a slow aurora. Glass on the frame and card shells; every number, table and chart sits on a solid dark panel. Motion uses transform and opacity only. ---- */
+:root{--ink:#f4f2ea;--mut:#b4c3bb;--accent:#5fd3a6;--solid:rgba(9,16,13,.96);--edge:rgba(255,255,255,.09);--hi:rgba(255,255,255,.26);--glass-a:rgba(48,72,63,.6);--glass-b:rgba(22,36,31,.66);--shadow:0 12px 34px rgba(0,0,0,.34);--focus:#ffd27a;--w:1180px}
+html{background:#0a120f;scroll-behavior:auto}
+body{background:transparent;position:relative;font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+body::before,body::after{content:"";position:fixed;inset:-25%;z-index:-1;pointer-events:none;will-change:transform}
+body::before{background:radial-gradient(38% 34% at 24% 28%,rgba(26,128,98,.50),transparent 70%),radial-gradient(30% 28% at 78% 18%,rgba(150,98,30,.34),transparent 70%);animation:auraA 80s ease-in-out infinite alternate}
+body::after{background:radial-gradient(36% 34% at 72% 78%,rgba(36,92,138,.34),transparent 70%),radial-gradient(28% 28% at 18% 84%,rgba(26,128,98,.28),transparent 70%);animation:auraB 100s ease-in-out infinite alternate}
+@keyframes auraA{to{transform:translate3d(4%,3%,0) scale(1.1)}}
+@keyframes auraB{to{transform:translate3d(-4%,-3%,0) scale(1.12)}}
+/* frame: header, tab bar, footer, dialogs */
+header,.banner,nav,footer.tested,main{width:min(var(--w),100% - 32px);margin-left:auto;margin-right:auto}
+header,nav,footer.tested,dialog,.modal{background:linear-gradient(180deg,var(--glass-a),var(--glass-b));border:1px solid var(--edge);border-top-color:var(--hi);box-shadow:var(--shadow);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3)}
+header{position:relative;overflow:hidden;margin-top:14px;padding:20px 24px 16px;border-radius:20px}
+header h1{font-size:28px;letter-spacing:-.02em;line-height:1.15;color:var(--ink)}
+@supports (-webkit-background-clip:text) or (background-clip:text){header h1{background:linear-gradient(90deg,#f4f2ea 0,#a6f2d4 55%,#f7cf9a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}}
+header p{color:#f3a063;line-height:1.6}
+header::after{content:"";position:absolute;left:0;bottom:0;width:30%;height:2px;background:linear-gradient(90deg,transparent,var(--accent),#f08a4b,transparent);animation:sweep 7s linear infinite}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.banner{margin-top:12px;margin-bottom:0;border-radius:14px}
+nav{position:sticky;top:10px;z-index:20;margin-top:12px;margin-bottom:16px;padding:6px;gap:4px;border-radius:999px;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav button{position:relative;z-index:1;flex:0 0 auto;min-height:44px;padding:0 20px;background:transparent;border:0;color:var(--mut);font-weight:500;white-space:nowrap}
+nav button.on{color:#fff}
+html:not(.hasind) nav button.on{background:var(--btn)}
+nav .tind{position:absolute;left:0;top:0;width:100px;height:44px;border-radius:999px;transform-origin:0 0;background:linear-gradient(180deg,#0f8660,#0a6245);box-shadow:0 0 0 1px rgba(255,255,255,.16) inset;transition:transform .32s cubic-bezier(.3,.8,.3,1);pointer-events:none}
+main{padding:0 0 40px}
+footer.tested{margin-top:18px;margin-bottom:18px;padding:12px 22px;border-radius:16px}
+/* cards: glass shell, bright top edge; data inside stays on solid dark panels */
+.card{position:relative;isolation:isolate;background:linear-gradient(180deg,var(--glass-a),var(--glass-b));border:1px solid var(--edge);border-top-color:var(--hi);border-radius:18px;padding:20px;margin:0 0 16px;box-shadow:var(--shadow);-webkit-backdrop-filter:blur(12px) saturate(1.25);backdrop-filter:blur(12px) saturate(1.25);transition:transform .2s ease}
+.card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(280px circle at var(--mx,50%) var(--my,50%),rgba(255,224,170,.10),transparent 65%)}
+.card::after{content:"";position:absolute;inset:0;z-index:-2;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .25s;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.card:hover{transform:translateY(-2px)}.card:hover::after{opacity:1}
+html.fx-light .card:hover::before{opacity:1}
+.row{gap:16px}
+h2{font-size:18px;font-weight:650;letter-spacing:-.01em;margin:0 0 10px}
+.tile,.tw,#h01,canvas,#gantt,.chartcard svg,#grid,#grid500,#hab500,#tim500,#gridReal,.hash.block{background:var(--solid);border:1px solid rgba(255,255,255,.06);border-radius:12px}
+.tile{padding:14px 14px 12px}.tile b{font-size:28px;line-height:1.15;letter-spacing:-.01em}
+.tw{padding:4px 10px}#h01{padding:4px 10px}canvas,#gantt,.chartcard svg{padding:4px}
+table,.tile b,.hash{font-variant-numeric:tabular-nums}
+th,td{border-bottom-color:rgba(255,255,255,.08)}
+input,textarea,select{background:rgba(9,16,13,.9);border-color:rgba(255,255,255,.14);min-height:40px}
+input[type=range]{min-height:0}
 dialog::backdrop{background:rgba(5,10,8,.55)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
- header,nav,footer.tested,dialog,.modal{background:#1d2e27;box-shadow:none}
+ header,nav,footer.tested,dialog,.modal,.card{background:#1d2e27;box-shadow:none}
 }
-/* tab change: fade and slide, 150 ms */
-section.on{animation:fxTab .15s ease-out}
-@keyframes fxTab{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-/* hover lift, press, focus */
-.card:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.36)}
-button{transition:transform .08s ease,filter .12s ease,background-color .12s ease}
-button:not(:disabled):hover{filter:brightness(1.12)}
-button:not(:disabled):active{transform:translateY(1px) scale(.97);filter:brightness(.95)}
-:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+/* buttons: gradient, lift and glow, press, focus */
+button.act,.seg button{position:relative;min-height:40px;border-radius:12px}
+button.act{background:linear-gradient(180deg,#0e805b,#0a6245);box-shadow:0 1px 0 rgba(255,255,255,.18) inset,0 2px 8px rgba(0,0,0,.3);transition:transform .15s ease}
+button.act.alt{background:linear-gradient(180deg,#42352a,#352b21);border:1px solid var(--org)}
+button.act::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .2s;box-shadow:0 0 0 1px rgba(95,211,166,.5),0 6px 22px rgba(95,211,166,.38)}
+button.act.alt::after{box-shadow:0 0 0 1px rgba(240,138,75,.5),0 6px 22px rgba(240,138,75,.3)}
+button.act:not(:disabled):hover{transform:translateY(-1px)}button.act:not(:disabled):hover::after{opacity:1}
+button.act:not(:disabled):active,.seg button:active,nav button:active{transform:translateY(1px) scale(.97)}
+.seg button.on{background:linear-gradient(180deg,#0e805b,#0a6245)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:8px}
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:1px}
-/* cursor light on cards: only when fx.js turns it on (fine pointer, motion allowed) */
-.card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .2s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,214,150,.09),transparent 65%)}
-html.fx-light .card:hover::before{opacity:1}
+/* entrance: cards rise and fade with a short stagger on tab switch */
+section.on{animation:fade .15s ease-out}
+section.on>*,#dashCharts>.card{animation:rise .5s cubic-bezier(.2,.7,.2,1) backwards}
+section.on>:nth-child(2),#dashCharts>:nth-child(2){animation-delay:.06s}section.on>:nth-child(3),#dashCharts>:nth-child(3){animation-delay:.12s}
+section.on>:nth-child(4),#dashCharts>:nth-child(4){animation-delay:.18s}section.on>:nth-child(n+5){animation-delay:.24s}
+@keyframes fade{from{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+/* dashboard: even grid, hover tooltip */
+#dashCharts{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-bottom:16px}
+#dashCharts>.card{margin:0}
+.chartcard svg{padding:8px}
+.chartcard h3 .prov{display:block;width:fit-content;max-width:100%;margin:0 0 6px}
+.chartcard circle[data-tip],.chartcard rect[data-tip]{transition:transform .15s;transform-box:fill-box;transform-origin:center;cursor:crosshair}
+.chartcard circle[data-tip]:hover,.chartcard rect[data-tip]:not(.wf-bar):hover{transform:scale(1.7)}
+.wf-bar:hover{transform:scaleX(1.06)!important}
+#tip{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:0;padding:6px 10px;border-radius:10px;background:#0a120f;color:var(--ink);border:1px solid rgba(255,255,255,.22);font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5);transition:opacity .12s}
+#tip.on{opacity:1}
 /* draw-in */
-.fx-wipe{animation:fxWipe .75s ease-out both}
-@keyframes fxWipe{from{clip-path:inset(-12px 100% -12px -12px)}to{clip-path:inset(-12px -12px -12px -12px)}}
-.fx-pop{animation:fxPop .35s ease-out .55s both}
-@keyframes fxPop{from{opacity:0}to{opacity:1}}
-.fx-grow,.wf-bar{transform-box:fill-box;transform-origin:50% 100%;animation:fxGrow .6s cubic-bezier(.2,.8,.2,1) both}
-@keyframes fxGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.fx-wipe{transform-box:fill-box;transform-origin:0 50%;animation:fxWipe .8s cubic-bezier(.3,.7,.2,1) both}
+@keyframes fxWipe{from{transform:scaleX(0)}}
+.fx-pop{animation:fxPop .35s ease-out .6s both}
+@keyframes fxPop{from{opacity:0}}
+.wf-bar{transform-box:fill-box;transform-origin:50% 100%;animation:fxGrow .7s cubic-bezier(.2,.8,.2,1) both}
+.wf-bar:nth-of-type(2){animation-delay:.08s}.wf-bar:nth-of-type(3){animation-delay:.16s}
+@keyframes fxGrow{from{transform:scaleY(0)}}
 #gantt .fx-growx{transform-box:fill-box;transform-origin:0 50%;animation:fxGrowX .6s cubic-bezier(.2,.8,.2,1) both}
-@keyframes fxGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-html.nomotion *,html.nomotion *::before,html.nomotion *::after{animation:none!important;transition:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@keyframes fxGrowX{from{transform:scaleX(0)}}
+@supports (animation-timeline:scroll()){html::after{content:"";position:fixed;left:0;right:0;top:0;height:3px;z-index:50;pointer-events:none;background:linear-gradient(90deg,var(--accent),#f08a4b);transform-origin:0 50%;transform:scaleX(0);animation:prog linear both;animation-timeline:scroll(root)}}
+@keyframes prog{to{transform:scaleX(1)}}
+html.nomotion *,html.nomotion *::before,html.nomotion *::after,html.nomotion::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after,html::after{animation:none!important;transition:none!important}}
 .wfcard figcaption{margin-top:6px}
 .wfcard svg text{font-family:system-ui,Segoe UI,Roboto,sans-serif}
-body>.banner{margin:10px 16px 0}
 /* Last receipts: fixed columns, Source in its own wrapping column; two lines per row on narrow screens */
 #dashTable table{table-layout:fixed;width:100%}
 #dashTable th,#dashTable td{padding:6px 6px;vertical-align:top}
@@ -96,4 +143,16 @@ body>.banner{margin:10px 16px 0}
  #dashTable th:nth-child(n+2),#dashTable td:nth-child(2),#dashTable td:nth-child(3),#dashTable td:nth-child(4){text-align:right}
  #dashTable td:nth-child(5){grid-column:1/-1;text-align:left;padding-left:4px;color:var(--mut);font-size:11.5px}
  #dashTable th:nth-child(5){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+/* phone: single column, 44 px tap targets */
+@media (max-width:600px){
+ header{padding:16px 16px 12px}header h1{font-size:24px}
+ header a,footer a,.card a{display:inline-block;padding:14px 2px;margin:-14px 0}
+ summary{display:flex;align-items:center;min-height:44px}
+ button,.seg button,button.act{min-height:44px}
+ input,select,textarea{min-height:44px}input[type=range]{min-height:44px}
+ label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:44px}input[type=checkbox]{width:22px!important;height:22px}
+ input[type=file]{min-height:44px}input[type=file]::file-selector-button{min-height:36px;padding:0 12px}
+ .card{padding:16px}.tile b{font-size:24px}
+ nav{top:6px}
 }

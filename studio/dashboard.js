@@ -86,7 +86,7 @@
     spec.series.forEach(function (s) {
       var col = COLORS[s.kind], pts = s.values.map(function (v, i) { return X(i).toFixed(1) + "," + Y(v).toFixed(1); }).join(" ");
       out.push('<polyline fill="none" stroke="' + col + '" stroke-width="2.5"' + (s.kind === "baseline" ? ' stroke-dasharray="6 4"' : "") + ' points="' + pts + '"/>');
-      s.values.forEach(function (v, i) { out.push(s.kind === "baseline" ? '<rect x="' + (X(i) - 3.5).toFixed(1) + '" y="' + (Y(v) - 3.5).toFixed(1) + '" width="7" height="7" fill="' + col + '"/>' : '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="3.5" fill="' + col + '"/>'); });
+      s.values.forEach(function (v, i) { var tp = ' data-tip="Day ' + (i + 1) + ", " + esc(s.short) + ": " + fmt(v, spec.dp) + " " + esc(spec.unit) + '" stroke="transparent" stroke-width="12"'; out.push(s.kind === "baseline" ? '<rect x="' + (X(i) - 3.5).toFixed(1) + '" y="' + (Y(v) - 3.5).toFixed(1) + '" width="7" height="7" fill="' + col + '"' + tp + "/>" : '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="3.5" fill="' + col + '"' + tp + "/>"); });
     });
     out.push("</svg>"); return out.join("");
   }
@@ -164,7 +164,7 @@
       var x = X0(i), y1 = Y(Math.max(b.from, b.to)), y2 = Y(Math.min(b.from, b.to)), h = Math.max(MINH, y2 - y1);
       // a thin step keeps a minimum height and stays anchored at the top of the second bar (the level where it starts)
       if (b.key === "between") { if (b.kwh >= 0) y1 = y2 - h; else y2 = y1 + h; }
-      out.push('<rect class="wf-bar" data-key="' + b.key + '" data-kwh="' + b.kwh + '" x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="3" fill="' + b.fill + '"/>');
+      out.push('<rect class="wf-bar" data-key="' + b.key + '" data-kwh="' + b.kwh + '" x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="3" fill="' + b.fill + '" stroke="' + b.fill + '" stroke-opacity=".3" stroke-width="3" paint-order="stroke" data-tip="' + esc(b.lines.join(" ")) + ": " + fmt(b.kwh, 1) + ' kWh"/>');
       out.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (Math.min(y1, yTot) - 6).toFixed(1) + '" font-size="12" font-weight="700" text-anchor="middle" fill="' + COLORS.text + '">' + fmt(b.kwh, 1) + " kWh</text>");
       b.lines.forEach(function (t, k) { out.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - B + 18 + k * 15) + '" font-size="12" text-anchor="middle" fill="' + COLORS.muted + '">' + esc(t) + "</text>"); });
     });

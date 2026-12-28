@@ -69,6 +69,11 @@ def main():
                 const two = cols.every(c => c[4].top >= c[0].bottom - 1 && c[0].top === c[3].top || innerWidth > 600);
                 return { n: rows.length, align, noOverlap, two, wide: innerWidth > 600, fits: t.scrollWidth <= t.clientWidth + 1 }; }""")
             ok(tb["n"] > 0 and tb["align"] and tb["noOverlap"] and tb["fits"] and (tb["two"] or tb["wide"]), "%d px: Last receipts columns line up under their headers, no overlap%s" % (width, "" if tb["wide"] else ", two lines per row"))
+            tp = pg.evaluate("""() => ({ bars: Array.from(document.querySelectorAll("#dashWaterfall rect.wf-bar")).map(r => [r.dataset.tip, r.dataset.kwh]), pts: Array.from(document.querySelectorAll(".chartcard circle[data-tip]")).length, ind: (() => { const n = document.getElementById("tabs"), i = n.querySelector(".tind"), b = n.querySelector(".on"); return !!i && i.style.transform.indexOf("translate(" + b.offsetLeft + "px") === 0; })() })""")
+            ok(len(tp["bars"]) == 3 and all(t.endswith(": %.1f kWh" % float(k)) for t, k in tp["bars"]) and tp["pts"] > 0 and tp["ind"], "%d px: tooltips carry the exact values (%s); the tab pill sits under the active tab" % (width, [t for t, k in tp["bars"]]))
+            if width == 360:
+                small = pg.evaluate("""() => Array.from(document.querySelectorAll("a,button,input:not([type=checkbox]),select,textarea,summary")).filter(e => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 0 && r.height < 43.5 && !e.closest("[hidden],.sr") && getComputedStyle(e).visibility !== "hidden"; }).map(e => e.tagName + (e.id ? "#" + e.id : ""))""")
+                ok(not small, "360 px: every visible tap target is at least 44 px tall on the dashboard (%s)" % small[:5])
             pg.select_option("#dashSrc", "demo")
             ok(pg.locator("#dashWaterfall").count() == 0, "%d px: no waterfall on the synthetic demo" % width)
             pg.select_option("#dashSrc", "plant")
