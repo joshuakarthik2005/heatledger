@@ -153,5 +153,22 @@ else {
   ok(/Holding power 50 kW/.test(rd("studio/app.js")) && /gridSentence/.test(rd("studio/app.js")) && /id="gridSentence"/.test(html2), "break-even: plain sentence slot and plain labels");
   ok((m => m && /font-size:16px/.test(m[0]) && /color:#fff/.test(m[0]) && /font-weight:700/.test(m[0]))(rd("studio/style.css").match(/\.plantLine:not\(\[hidden\]\)\{[^}]*\}/)), "the Plant A line style is larger and high contrast");
 }
+
+// ---- waterfall on the dashboard: bar values are the engine's own numbers (data check 2 window totals), nothing recomputed ----
+{
+  const W = A.checks.window, w = D.waterfall(W, { heats: A.checks.heats.length }), by = k => w.bars.find(b => b.key === k).kwh;
+  ok(w && w.bars.length === 3 && by("total") === W.analyzer && by("inside") === W.panel && by("between") === W.remainder, "waterfall bars equal the engine window totals (analyzer, panel, remainder)");
+  ok(by("total") === A.checks.window.analyzer && near(by("total"), A.series.correctedKwh, 1e-6) && A.checks.heats.length === 29 && by("inside") === A.log1.kwh, "waterfall total is the analyzer series total; inside is the 29-heat panel sum");
+  ok(["Analyzer", "total", "Logged heats", "(panel-meter", "sum)", "Between heats", "(analyzer", "minus panel)"].every(t => w.svg.indexOf(">" + t + "</text>") > 0), "waterfall bar labels: Analyzer total, Logged heats (panel-meter sum), Between heats (analyzer minus panel)");
+  const rects = (w.svg.match(/<rect class="wf-bar"[^>]*>/g) || []).map(r => ({ y: +r.match(/ y="([^"]+)"/)[1], h: +r.match(/height="([^"]+)"/)[1] }));
+  ok(rects.length === 3 && rects[2].h >= 6 && Math.abs((rects[2].y + rects[2].h) - rects[1].y) < 0.06 && (w.svg.match(/class="wf-conn"/g) || []).length === 2, "waterfall: bar 3 floats from the top of bar 2, at least 6 px tall, with two connector lines");
+  ok(near(by("inside") + by("between"), by("total"), 1e-6), "the second and third bars add up to the first");
+  const vals = (w.svg.match(/data-kwh="([^"]+)"/g) || []).map(x => +x.replace(/\D*(-?[\d.e+-]+)"?$/, "$1"));
+  ok(vals.length === 3 && vals[0] === W.analyzer && vals[1] === W.panel && vals[2] === W.remainder, "the SVG bars carry the exact engine values");
+  ["total", "inside", "between"].forEach(k => ok(w.svg.indexOf(">" + by(k).toFixed(1) + " kWh</text>") > 0 && w.table.indexOf("<td>" + by(k).toFixed(1) + "</td>") > 0, "waterfall " + k + ": labelled with its kWh in the chart and in the text table"));
+  ok(w.title === "Where the analyzer kWh sit" && w.caption === "plant-supplied analyzer export (not independently audited)" && /role="img"/.test(w.svg) && /aria-label="Where the analyzer kWh sit\./.test(w.svg) && /<table>/.test(w.table), "waterfall: title, caption, aria-label and a text table");
+  ok(!CLAIM(w.svg + w.table + w.note + w.caption) && !/melt|hold|loss/i.test(w.svg + w.table + w.note), "waterfall: no claim words, and no melt, hold or loss split");
+  ok(D.waterfall(null) === null && D.waterfall({ analyzer: 1, panel: NaN, remainder: 1 }) === null && D.waterfall({ analyzer: 1 }) === null, "waterfall is skipped when a number does not exist");
+}
 console.log(fail ? fail + " FAILED" : "PLANT TESTS PASS");
 process.exit(fail ? 1 : 0);

@@ -137,6 +137,48 @@
       v.rows.map(function (r) { return "<tr><td>" + esc(r.id) + (r.anomaly ? " (time anomaly)" : "") + "</td><td>" + r.tonnes.toFixed(2) + "</td><td>" + r.kwh.toFixed(1) + "</td><td>" + r.kwh_t.toFixed(1) + '</td><td class="srcl">' + esc(r.label) + "</td></tr>"; }).join("") + "</table>";
   }
 
-  var api = { MIN_DAYS: MIN_DAYS, PROVENANCE: PROVENANCE, COLORS: COLORS, labelFor: labelFor, contrast: contrast, syntheticDataset: syntheticDataset, fromRows: fromRows, view: view, chartSvg: chartSvg, receiptsHtml: receiptsHtml, DEFS: DEFS };
+  // Waterfall of the Plant A analyzer energy. Only numbers the engine's data check 2 already computed (E.dataChecks().window):
+  // analyzer total, the panel-meter differences of the logged heats, and what is left (analyzer minus panel). Nothing is computed here
+  // except where the bars sit. win: {analyzer, panel, remainder}; opts: {heats: number of logged heats in the panel sum}
+  var WF_TITLE = "Where the analyzer kWh sit";
+  function waterfall(win, opts) {
+    if (!win || ![win.analyzer, win.panel, win.remainder].every(function (x) { return typeof x === "number" && isFinite(x); })) return null;
+    opts = opts || {}; var n = opts.heats, label = labelFor("plant-export"), W = 300, H = 250, L = 12, R = 12, T = 30, B = 78, MINH = 6;
+    var bars = [
+      { key: "total", name: "Analyzer total", lines: ["Analyzer", "total"], from: 0, to: win.analyzer, kwh: win.analyzer, fill: "#a9b8b0" },
+      { key: "inside", name: "Inside the logged heats" + (n ? " (" + n + " heats, panel meter differences)" : " (panel meter differences)"), lines: ["Logged heats", "(panel-meter", "sum)"], from: 0, to: win.panel, kwh: win.panel, fill: "#5fd3a6" },
+      { key: "between", name: "Between heats (analyzer minus panel)", lines: ["Between heats", "(analyzer", "minus panel)"], from: win.panel, to: win.analyzer, kwh: win.remainder, fill: "#f08a4b" }
+    ];
+    var hi = Math.max.apply(null, bars.map(function (b) { return Math.max(b.from, b.to); })) * 1.08 || 1, lo = Math.min(0, Math.min.apply(null, bars.map(function (b) { return Math.min(b.from, b.to); }))) * 1.08;
+    var Y = function (v) { return T + (1 - (v - lo) / (hi - lo)) * (H - T - B); }, bw = 62, gap = (W - L - R - 3 * bw) / 2;
+    var tid = "dash-wf-t", did = "dash-wf-d", out = [];
+    var desc = WF_TITLE + ". Analyzer total " + fmt(win.analyzer, 1) + " kWh. Inside the logged heats " + fmt(win.panel, 1) + " kWh. Between heats, analyzer minus panel, " + fmt(win.remainder, 1) + " kWh. Source: " + label + ".";
+    out.push('<svg role="img" aria-labelledby="' + tid + " " + did + '" aria-label="' + esc(desc) + '" viewBox="0 0 ' + W + " " + H + '" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,Segoe UI,Roboto,sans-serif">');
+    out.push('<title id="' + tid + '">' + esc(WF_TITLE) + " (" + esc(label) + ')</title><desc id="' + did + '">' + esc(desc) + "</desc>");
+    out.push('<line x1="' + L + '" y1="' + Y(0).toFixed(1) + '" x2="' + (W - R) + '" y2="' + Y(0).toFixed(1) + '" stroke="' + COLORS.grid + '" stroke-width="1"/>');
+    var X0 = function (i) { return L + i * (bw + gap); }, yTot = Y(win.analyzer), yPan = Y(win.panel);
+    // thin connectors: the analyzer total level into the third bar, and the top of the second bar into the start of the third
+    out.push('<line class="wf-conn" x1="' + (X0(0) + bw).toFixed(1) + '" y1="' + yTot.toFixed(1) + '" x2="' + X0(2).toFixed(1) + '" y2="' + yTot.toFixed(1) + '" stroke="' + COLORS.muted + '" stroke-width="1" stroke-dasharray="3 3"/>');
+    out.push('<line class="wf-conn" x1="' + (X0(1) + bw).toFixed(1) + '" y1="' + yPan.toFixed(1) + '" x2="' + X0(2).toFixed(1) + '" y2="' + yPan.toFixed(1) + '" stroke="' + COLORS.muted + '" stroke-width="1"/>');
+    bars.forEach(function (b, i) {
+      var x = X0(i), y1 = Y(Math.max(b.from, b.to)), y2 = Y(Math.min(b.from, b.to)), h = Math.max(MINH, y2 - y1);
+      // a thin step keeps a minimum height and stays anchored at the top of the second bar (the level where it starts)
+      if (b.key === "between") { if (b.kwh >= 0) y1 = y2 - h; else y2 = y1 + h; }
+      out.push('<rect class="wf-bar" data-key="' + b.key + '" data-kwh="' + b.kwh + '" x="' + x.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + bw + '" height="' + h.toFixed(1) + '" rx="3" fill="' + b.fill + '"/>');
+      out.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (Math.min(y1, yTot) - 6).toFixed(1) + '" font-size="12" font-weight="700" text-anchor="middle" fill="' + COLORS.text + '">' + fmt(b.kwh, 1) + " kWh</text>");
+      b.lines.forEach(function (t, k) { out.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - B + 18 + k * 15) + '" font-size="12" text-anchor="middle" fill="' + COLORS.muted + '">' + esc(t) + "</text>"); });
+    });
+    out.push("</svg>");
+    var table = '<table><caption class="sr">' + esc(WF_TITLE) + " (" + esc(label) + ')</caption><tr><th scope="col">Bar</th><th scope="col">kWh</th></tr>' +
+      bars.map(function (b) { return '<tr><th scope="row" style="white-space:normal">' + esc(b.name) + "</th><td>" + fmt(b.kwh, 1) + "</td></tr>"; }).join("") + "</table>";
+    return { title: WF_TITLE, label: label, caption: label, svg: out.join(""), table: table, bars: bars.map(function (b) { return { key: b.key, kwh: b.kwh }; }),
+      note: "The first bar is the analyzer's total for the series. The second is the sum of the panel-meter differences of the logged heats. The third is the analyzer total minus that sum, over the minutes between heats. The data checks only flag inconsistencies; they do not show that the data is genuine." };
+  }
+  function waterfallCard(w) {
+    return '<div class="card chartcard wfcard" id="dashWaterfall" role="group" aria-label="' + esc(w.title) + '"><h3><span class="prov">' + esc(w.label) + "</span> " + esc(w.title) + "</h3>" + w.svg +
+      '<p class="note">' + esc(w.caption) + "</p><p class=\"note\">" + esc(w.note) + '</p><details><summary>Show the numbers</summary><div class="tw">' + w.table + "</div></details></div>";
+  }
+
+  var api = { waterfall: waterfall, waterfallCard: waterfallCard, MIN_DAYS: MIN_DAYS, PROVENANCE: PROVENANCE, COLORS: COLORS, labelFor: labelFor, contrast: contrast, syntheticDataset: syntheticDataset, fromRows: fromRows, view: view, chartSvg: chartSvg, receiptsHtml: receiptsHtml, DEFS: DEFS };
   if (typeof module === "object" && module.exports) module.exports = api; else root.HLDashboard = api;
 })(typeof self !== "undefined" ? self : this);

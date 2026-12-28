@@ -37,3 +37,63 @@ td.srcl{white-space:normal;text-align:left;min-width:110px}
 .reconPlain{display:block;margin-top:4px;font-weight:600;color:#ffd9a0}
 .chainNote{font-size:13px;margin-top:8px}
 footer.tested{margin:18px 24px;font-size:12.5px;color:var(--mut)}
+
+/* ---- Visual layer: glass on the frame, solid panels for numbers, motion. No engine or wording changes. ---- */
+:root{--glass:rgba(29,46,39,.58);--glass-edge:rgba(255,255,255,.12);--panel:rgba(29,46,39,.95);--panel-edge:rgba(255,255,255,.09);--shadow:0 6px 22px rgba(0,0,0,.28);--focus:#ffd27a}
+html{background:#0f1a16}
+body{background:transparent;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(900px 520px at 8% -8%,#25483b 0,transparent 62%),radial-gradient(800px 480px at 100% 0,#3a3320 0,transparent 58%),linear-gradient(165deg,#0d1612,#14211c 55%,#0f1a16)}
+header,nav,footer.tested{background:var(--glass);border:1px solid var(--glass-edge);box-shadow:var(--shadow);-webkit-backdrop-filter:blur(14px) saturate(1.25);backdrop-filter:blur(14px) saturate(1.25)}
+header{margin:12px 16px 0;padding:16px 20px 12px;border-radius:16px 16px 0 0;border-bottom:0}
+nav{margin:0 16px;padding:10px 20px 12px;border-radius:0 0 16px 16px;border-top:1px solid rgba(255,255,255,.06)}
+footer.tested{margin:18px 16px 16px;padding:10px 20px;border-radius:14px}
+.card{position:relative;isolation:isolate;background:var(--panel);border-color:var(--panel-edge);box-shadow:var(--shadow);transition:transform .16s ease,box-shadow .16s ease}
+.tile{background:rgba(14,24,20,.94);border-color:var(--panel-edge)}
+dialog,.modal{background:var(--glass);color:var(--ink);border:1px solid var(--glass-edge);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+dialog::backdrop{background:rgba(5,10,8,.55)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ header,nav,footer.tested,dialog,.modal{background:#1d2e27;box-shadow:none}
+}
+/* tab change: fade and slide, 150 ms */
+section.on{animation:fxTab .15s ease-out}
+@keyframes fxTab{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+/* hover lift, press, focus */
+.card:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(0,0,0,.36)}
+button{transition:transform .08s ease,filter .12s ease,background-color .12s ease}
+button:not(:disabled):hover{filter:brightness(1.12)}
+button:not(:disabled):active{transform:translateY(1px) scale(.97);filter:brightness(.95)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:1px}
+/* cursor light on cards: only when fx.js turns it on (fine pointer, motion allowed) */
+.card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .2s;background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),rgba(255,214,150,.09),transparent 65%)}
+html.fx-light .card:hover::before{opacity:1}
+/* draw-in */
+.fx-wipe{animation:fxWipe .75s ease-out both}
+@keyframes fxWipe{from{clip-path:inset(-12px 100% -12px -12px)}to{clip-path:inset(-12px -12px -12px -12px)}}
+.fx-pop{animation:fxPop .35s ease-out .55s both}
+@keyframes fxPop{from{opacity:0}to{opacity:1}}
+.fx-grow,.wf-bar{transform-box:fill-box;transform-origin:50% 100%;animation:fxGrow .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fxGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+#gantt .fx-growx{transform-box:fill-box;transform-origin:0 50%;animation:fxGrowX .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes fxGrowX{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+html.nomotion *,html.nomotion *::before,html.nomotion *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wfcard figcaption{margin-top:6px}
+.wfcard svg text{font-family:system-ui,Segoe UI,Roboto,sans-serif}
+body>.banner{margin:10px 16px 0}
+/* Last receipts: fixed columns, Source in its own wrapping column; two lines per row on narrow screens */
+#dashTable table{table-layout:fixed;width:100%}
+#dashTable th,#dashTable td{padding:6px 6px;vertical-align:top}
+#dashTable th:nth-child(1),#dashTable td:nth-child(1){width:23%;white-space:normal;word-break:break-word;text-align:left}
+#dashTable th:nth-child(2),#dashTable td:nth-child(2){width:11%}
+#dashTable th:nth-child(3),#dashTable td:nth-child(3){width:13%}
+#dashTable th:nth-child(4),#dashTable td:nth-child(4){width:13%}
+#dashTable th:nth-child(5),#dashTable td:nth-child(5){width:40%;text-align:left;white-space:normal;overflow-wrap:anywhere;padding-left:16px}
+@media (max-width:600px){
+ #dashTable table,#dashTable tbody{display:block}
+ #dashTable tr{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;column-gap:4px;border-bottom:1px solid var(--edge);padding:4px 0}
+ #dashTable th,#dashTable td{width:auto!important;border:0;padding:2px 4px}
+ #dashTable th:nth-child(n+2),#dashTable td:nth-child(2),#dashTable td:nth-child(3),#dashTable td:nth-child(4){text-align:right}
+ #dashTable td:nth-child(5){grid-column:1/-1;text-align:left;padding-left:4px;color:var(--mut);font-size:11.5px}
+ #dashTable th:nth-child(5){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}

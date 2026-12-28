@@ -52,7 +52,26 @@ def main():
             pg.click('#tabs button[data-t="t5"]')
             def clean():
                 return not re.search(CLAIM, " ".join([pg.inner_text("#dashInfo"), pg.inner_text("#dashCharts"), pg.inner_text("#dashTable"), pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text")]), re.I) and LINE in pg.inner_text("#dashTable") and pg.is_disabled("#dashProv")
-            ok(pg.input_value("#dashSrc") == "plant" and pg.input_value("#dashProv") == "plant-supplied-log" and pg.locator("#dashCharts svg").count() == 2 and clean(), "%d px: dashboard shows both logs, plant-supplied, with the line, label fixed" % width)
+            ok(pg.input_value("#dashSrc") == "plant" and pg.input_value("#dashProv") == "plant-supplied-log" and pg.locator("#dashCharts svg").count() == 3 and clean(), "%d px: dashboard shows both logs, plant-supplied, with the line, label fixed" % width)
+            # waterfall: only with Plant A analyzer data loaded; bars equal the engine numbers; text table; label and title
+            wf = pg.evaluate("""async () => { const P = window.HLPlant, E = window.HeatLedgerEngine, t = {};
+                for (const k of ["heat1", "heat2", "series"]) t[k] = await (await fetch(P.BASE + P.FILES[k])).text();
+                const w = P.analyse(E, t).checks.window; const bars = Array.from(document.querySelectorAll("#dashWaterfall rect.wf-bar")).map(r => +r.dataset.kwh);
+                return { w: [w.analyzer, w.panel, w.remainder], bars, title: document.querySelector("#dashWaterfall h3").innerText, aria: document.querySelector("#dashWaterfall svg").getAttribute("aria-label"), table: document.querySelectorAll("#dashWaterfall table tr").length, cap: document.querySelector("#dashWaterfall p.note").innerText, texts: Array.from(document.querySelectorAll("#dashWaterfall svg text")).map(x => x.textContent) }; }""")
+            ok(wf["bars"] == wf["w"] and "Where the analyzer kWh sit" in wf["title"] and wf["aria"].startswith("Where the analyzer kWh sit") and wf["table"] == 4 and wf["cap"] == "plant-supplied analyzer export (not independently audited)" and all(("%.1f kWh" % v) in wf["texts"] for v in wf["w"]), "%d px: waterfall bars equal the engine numbers, each labelled, with a text table" % width)
+            g = pg.evaluate("""() => { const r = e => e.getBoundingClientRect(), b = Array.from(document.querySelectorAll("#dashWaterfall rect.wf-bar")).map(r);
+                return { b2top: b[1].top, b3bottom: b[2].bottom, b3h: b[2].height, conn: document.querySelectorAll("#dashWaterfall .wf-conn").length, labels: Array.from(document.querySelectorAll("#dashWaterfall svg text")).map(x => x.textContent).filter(x => !/kWh$/.test(x)) }; }""")
+            ok(abs(g["b3bottom"] - g["b2top"]) < 1.5 and g["b3h"] > 0 and g["conn"] == 2 and g["labels"] == ["Analyzer", "total", "Logged heats", "(panel-meter", "sum)", "Between heats", "(analyzer", "minus panel)"], "%d px: bar 3 floats from the top of bar 2, connectors, new labels" % width)
+            tb = pg.evaluate("""() => { const r = e => e.getBoundingClientRect(), t = document.querySelector("#dashTable table"), hs = Array.from(t.querySelectorAll("tr:first-child th")), rows = Array.from(t.querySelectorAll("tr")).slice(1);
+                const ov = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+                const cols = rows.map(tr => Array.from(tr.children).map(r)), align = rows.every((tr, k) => [0, 1, 2, 3, 4].filter(i => i < 4 || innerWidth > 600).every(i => { const h = r(hs[i]), c = cols[k][i]; return Math.abs((h.left + h.right) / 2 - (c.left + c.right) / 2) < 0.6 * Math.max(h.width, c.width) + 1 && h.left < c.right && c.left < h.right; }));
+                const noOverlap = cols.every(c => c.every((a, i) => c.every((b, j) => i >= j || !ov(a, b))));
+                const two = cols.every(c => c[4].top >= c[0].bottom - 1 && c[0].top === c[3].top || innerWidth > 600);
+                return { n: rows.length, align, noOverlap, two, wide: innerWidth > 600, fits: t.scrollWidth <= t.clientWidth + 1 }; }""")
+            ok(tb["n"] > 0 and tb["align"] and tb["noOverlap"] and tb["fits"] and (tb["two"] or tb["wide"]), "%d px: Last receipts columns line up under their headers, no overlap%s" % (width, "" if tb["wide"] else ", two lines per row"))
+            pg.select_option("#dashSrc", "demo")
+            ok(pg.locator("#dashWaterfall").count() == 0, "%d px: no waterfall on the synthetic demo" % width)
+            pg.select_option("#dashSrc", "plant")
             pg.select_option("#dashSrc", "series")
             ok(pg.input_value("#dashProv") == "plant-export" and pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text") == "plant-supplied analyzer export (not independently audited)" and "plant-supplied analyzer export (not independently audited)" in pg.inner_text("#dashTable") and NOTE in pg.inner_text("#dashInfo") and NOTE in pg.inner_text("#dashTable") and clean(), "%d px: series is the plant-supplied export (unverified), never MEASURED, with the note and line" % width)
             ok(pg.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth"), "%d px: no horizontal scroll" % width)
@@ -63,6 +82,19 @@ def main():
                 rep = rp.value; rep.wait_for_load_state(); body = rep.inner_text("body")
                 ok(body.count(NOTE) >= 3 and "Meter series vs heat log" not in body and LINE in body and not re.search("(?<!un)verified|validated|corroborat|consistency check|agrees|MEASURED", body), "Studio pilot report: note %d times, the line, no claim" % body.count(NOTE))
                 rep.close()
+        # motion: under test the page is final at once; with ?motion=1 the key numbers count up and end on the same text; reduced motion is final at once
+        def tiles(pg):
+            pg.click('#tabs button[data-t="t4"]'); pg.click("#loadPlant"); pg.wait_for_selector("#plantOut table", timeout=60000)
+            pg.click('#modes button[data-m="mLog"]'); return pg.eval_on_selector_all("#sumTiles .tile b", "e => e.map(x => x.textContent)")
+        pg = br.new_context(viewport={"width": 1280, "height": 900}).new_page(); pg.goto(a.base + "index.html")
+        final = tiles(pg); ok(pg.evaluate("() => document.documentElement.classList.contains('nomotion')") and len(final) == 4 and not pg.locator("[data-fx]").count(), "motion off under test: numbers final, DOM untouched")
+        pg = br.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce").new_page(); pg.goto(a.base + "index.html?motion=1")
+        ok(tiles(pg) == final and not pg.locator("[data-fx]").count(), "reduced motion: numbers final at once")
+        pg = br.new_context(viewport={"width": 1280, "height": 900}).new_page(); pg.goto(a.base + "index.html?motion=1")
+        pg.click('#tabs button[data-t="t4"]'); pg.click("#loadPlant"); pg.wait_for_selector("#plantOut table", timeout=60000); pg.click('#modes button[data-m="mLog"]')
+        pg.wait_for_timeout(150); mid = pg.eval_on_selector_all("#sumTiles .tile b", "e => e.map(x => x.textContent)")
+        pg.wait_for_timeout(900); end = pg.eval_on_selector_all("#sumTiles .tile b", "e => e.map(x => x.textContent)")
+        ok(end == final and mid != final, "motion on: numbers count up (%s at 150 ms) and end on the exact final text (%s)" % (mid, end))
         br.close()
     print("console errors:", errors or "none")
     if errors:

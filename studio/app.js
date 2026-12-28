@@ -440,6 +440,7 @@
   (function () {
     const D = window.HLDashboard; let demo = null; const prov = { heat: "unset", series: "unset" };
     let plantRows = null; // both Plant A heat logs, with dates from their Date column
+    let plantWin = null, plantHeats = 0; // the engine's own window totals for the Plant A analyzer series (data check 2), for the waterfall
     const rowsHeat = () => lastRows.map(g => ({ id: String(g.heat), tonnes: g.tonnes, kwh: g.kwh, start: g.start, hold: g.hold == null ? null : g.hold }));
     const rowsSeries = () => { const I = SER && SER.issued; if (!I) return []; const t0 = SER.ps.t0 || 0; return I.R.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: t0 + r.start, hold: null })); };
     const scaleOfSeries = () => (SER && SER.issued ? SER.issued.scaleNote : "");
@@ -463,6 +464,7 @@
       $("dashMsg").innerHTML = v.enough ? "" : '<div class="card"><p role="status"><b>' + v.message + "</b></p>" + (k === "demo" ? "" : '<p class="mut">Load data on the Your data tab first. Days are counted from the heat start times.</p>') + "</div>";
       $("dashCharts").innerHTML = v.charts.map(c => '<div class="card chartcard" role="group" aria-label="' + c.title + '"><h3><span class="prov">' + c.label + "</span> " + c.title + "</h3>" +
         (c.shown ? c.svg + '<p class="note">' + c.caption + '</p><details><summary>Show the numbers</summary><div class="tw">' + c.table + "</div></details>" : '<p role="status" class="mut">' + c.message + "</p>") + "</div>").join("");
+      if (plantSeries && plantWin && k !== "demo") { const w = D.waterfall(plantWin, { heats: plantHeats }); if (w) $("dashCharts").insertAdjacentHTML("beforeend", D.waterfallCard(w)); }
       $("dashSave").textContent = v.saving;
       $("dashTable").innerHTML = D.receiptsHtml(v);
     }
@@ -497,6 +499,7 @@
       try { texts = { heat1: await fetchText(P.FILES.heat1), heat2: await fetchText(P.FILES.heat2), series: await fetchText(P.FILES.series) }; }
       catch (e) { out.innerHTML = '<div class="warn">Could not load the Plant A files (' + esc(e.message) + ").</div>"; return; }
       const A = P.analyse(E, texts);
+      plantWin = A.checks.window; plantHeats = A.checks.heats.length;
       plantOn = true; plantSeries = true; plantRows = A.rows.map(r => ({ id: r.id, tonnes: r.tonnes, kwh: r.kwh, start: r.start, hold: r.hold, anomaly: r.anomaly }));
       $("csv").value = texts.heat1; $("scsv").value = texts.series;
       $("np").value = P.PLANT.rated; $("cap").value = P.PLANT.capacity; $("vnom").value = P.PLANT.vnom; $("mt").value = 100; mtTouched = true; $("he").value = 100; $("dayOff").value = 0;
