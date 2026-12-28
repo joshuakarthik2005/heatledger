@@ -49,6 +49,12 @@ def main():
             pg.click('#modes button[data-m="mLog"]')
             ok(pg.locator("#tbl tr", has_text="time anomaly").count() == 1, "%d px: H-2411-115 marked in the 29-heat table" % width)
             ok(LINE in pg.inner_text("#outCard"), "%d px: the line on the heat-log receipts" % width)
+            cut = pg.evaluate("""() => Array.from(document.querySelectorAll(".tw")).filter(e => e.getBoundingClientRect().width > 0 && e.scrollWidth - e.clientWidth > 1).map(e => e.id || e.className)""")
+            ok(not cut, "%d px: Your data tables show every column, no sideways scroll (%s)" % (width, cut))
+            pg.click('#modes button[data-m="mSer"]')
+            cut = pg.evaluate("""() => Array.from(document.querySelectorAll(".tw")).filter(e => e.getBoundingClientRect().width > 0 && e.scrollWidth - e.clientWidth > 1).map(e => e.id || e.className)""")
+            ok(not cut, "%d px: meter-series tables show every column (%s)" % (width, cut))
+            pg.click('#modes button[data-m="mLog"]')
             pg.click('#tabs button[data-t="t5"]')
             def clean():
                 return not re.search(CLAIM, " ".join([pg.inner_text("#dashInfo"), pg.inner_text("#dashCharts"), pg.inner_text("#dashTable"), pg.eval_on_selector("#dashProv", "e => e.selectedOptions[0].text")]), re.I) and LINE in pg.inner_text("#dashTable") and pg.is_disabled("#dashProv")

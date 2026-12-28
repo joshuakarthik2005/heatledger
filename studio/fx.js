@@ -44,5 +44,9 @@
     n.querySelectorAll(".chartcard svg circle,.chartcard svg rect").forEach(function (x) { if (!x.classList.contains("wf-bar")) x.classList.add("fx-pop"); });
     n.querySelectorAll("#gantt svg rect").forEach(function (x) { if (x.getAttribute("height") === "34") x.classList.add("fx-growx"); });
   }
-  if (d.body) ready(); else d.addEventListener("DOMContentLoaded", ready);
+  // phone: label each cell of a wide table with its column header so rows can stack (CSS does the layout)
+  var cp = 0;
+  function cards() { cp = 0; d.querySelectorAll(".tw table").forEach(function (t) { var h = t.rows[0]; if (!h || h.cells.length < 4 || h.querySelector("td") || t.closest("#dashTable") || t.querySelector(".cell,tr+tr th")) return; var l = [].map.call(h.cells, function (c) { return (c.firstChild || c).textContent.trim(); }); [].forEach.call(t.rows, function (r, i) { if (i) [].forEach.call(r.cells, function (c, j) { c.setAttribute("data-l", l[j] || ""); }); }); t.setAttribute("data-card", ""); }); }
+  function watch() { cards(); new MutationObserver(function () { if (!cp) cp = requestAnimationFrame(cards); }).observe(d.body, { childList: true, subtree: true }); }
+  if (d.body) { ready(); watch(); } else d.addEventListener("DOMContentLoaded", function () { ready(); watch(); });
 })();

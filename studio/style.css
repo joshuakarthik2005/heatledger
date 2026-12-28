@@ -156,3 +156,46 @@ html.nomotion *,html.nomotion *::before,html.nomotion *::after,html.nomotion::af
  .card{padding:16px}.tile b{font-size:24px}
  nav{top:6px}
 }
+/* pass 3: tables never cut values, themed sliders and file input, planner fixes */
+.tw{--sb:#0a100e;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#5fd3a6 rgba(255,255,255,.12);
+ background:linear-gradient(90deg,var(--sb),var(--sb)) 0 0/28px 100% no-repeat local,linear-gradient(270deg,var(--sb),var(--sb)) 100% 0/28px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(95,211,166,.45),transparent) 0 0/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(95,211,166,.45),transparent) 100% 0/16px 100% no-repeat scroll,var(--sb)}
+.tw::-webkit-scrollbar{height:10px}.tw::-webkit-scrollbar-track{background:rgba(255,255,255,.1);border-radius:99px}.tw::-webkit-scrollbar-thumb{background:#5fd3a6;border-radius:99px}
+.tw th:first-child,.tw td:first-child,.tw th:last-child,.tw td:last-child{white-space:normal;overflow-wrap:normal}
+.tile b{font-size:clamp(17px,1.75vw,26px);white-space:nowrap;word-spacing:-.14em}
+#gantt{padding:4px 24px 4px 4px}#gantt svg{overflow:visible}
+input[type=range]{-webkit-appearance:none;appearance:none;height:44px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;background:#6f827a}
+input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:#6f827a}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;border:2px solid #fff;background:linear-gradient(180deg,#5fd3a6,#1aa77a);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;border:2px solid #fff;background:linear-gradient(180deg,#5fd3a6,#1aa77a);box-shadow:0 2px 8px rgba(0,0,0,.45)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px rgba(255,210,122,.75)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px rgba(255,210,122,.75)}
+input[type=file]{padding:6px;color:var(--mut);cursor:pointer}
+input[type=file]::file-selector-button{margin-right:12px;min-height:36px;padding:0 18px;border:0;border-radius:10px;background:linear-gradient(180deg,#0e805b,#0a6245);color:#fff;font:inherit;font-weight:500;cursor:pointer;box-shadow:0 1px 0 rgba(255,255,255,.18) inset}
+input[type=file]::file-selector-button:hover{background:linear-gradient(180deg,#139467,#0c7352)}
+input[type=checkbox]{accent-color:#5fd3a6;width:18px!important;height:18px;min-height:0;vertical-align:middle}
+@media (max-width:600px){
+ .tw table{font-size:11.5px}.tw th,.tw td{padding:5px 4px}
+ .tw table:is(:not(:has(td:nth-child(3))),:not(:has(th,td:nth-child(4)))) :is(tbody,tr,th,td){display:block;text-align:left;white-space:normal;border:0;width:auto;padding:0}
+ .tw table:is(:not(:has(td:nth-child(3))),:not(:has(th,td:nth-child(4)))) tr{padding:7px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+ .tw table:is(:not(:has(td:nth-child(3))),:not(:has(th,td:nth-child(4)))) td:first-child{color:var(--mut);font-size:12px}
+ .tw table:is(:not(:has(td:nth-child(3))),:not(:has(th,td:nth-child(4)))) td:last-child{font-weight:600;overflow-wrap:anywhere}
+ input[type=checkbox]{width:24px!important;height:24px}
+ input[type=file]::file-selector-button{min-height:44px}
+}
+.tw th,.tw td{padding:6px 6px}
+@media (min-width:601px){.tw table{font-size:12.5px}}
+@media (max-width:600px){
+ .cell{padding:6px 1px;font-size:11px}
+ .tw table[data-card],.tw table[data-card] tbody{display:block}
+ table[data-card] tr:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+ table[data-card] tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 14px;padding:9px 2px;border-bottom:1px solid rgba(255,255,255,.1)}
+ table[data-card] td{display:block;text-align:left;white-space:normal;overflow-wrap:anywhere;border:0;padding:2px 6px;border-radius:6px}
+ table[data-card] td::before{content:attr(data-l);display:block;color:var(--mut);font-size:11px;font-weight:400;line-height:1.3}
+ table[data-card] td:first-child{grid-column:1/-1;font-weight:700;font-size:13px}
+ table[data-card] td:first-child::before{content:none}
+}
+input[type=range]{border:0;background:transparent;padding:0}
+@media (max-width:600px){table[data-card] td:last-child{grid-column:1/-1}}
+@media (max-width:600px){table[data-card] td{font-size:11px}}
